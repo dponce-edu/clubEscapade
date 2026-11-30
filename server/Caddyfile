@@ -2,6 +2,13 @@
 # Copy to /etc/caddy/Caddyfile, replace the domain, then: sudo systemctl reload caddy
 # Caddy gets and renews the HTTPS certificate on its own.
 
+{
+	# Use an RSA certificate instead of Caddy's default ECDSA one. School web
+	# filters and older devices that inspect HTTPS often fail on ECDSA
+	# certificates with ERR_SSL_PROTOCOL_ERROR; RSA works everywhere.
+	key_type rsa2048
+}
+
 clubescapade.example.com {
 	root * /srv/club-escapade/site
 	encode zstd gzip
