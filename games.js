@@ -181,34 +181,41 @@ window.GAMES = [
     blurb: "Swing on a rope to grab every jewel."
   },
   {
-    id: "devilish-candy-house",
-    title: "Devilish Candy House",
-    file: "games/devilish-candy-house.swf",
-    blurb: "Build a candy house, or sneakily wreck one."
-  },
-  {
     id: "devilish-cat",
     title: "Devilish Cat",
     file: "games/devilish-cat.swf",
-    blurb: "Look after a cat, or play pranks on it."
+    blurb: "Look after a cat, or play pranks on it.",
+    // The .swf is patched like Devilish Cooking's: Spil's services wait
+    // (SpilSetting.MAX_CONNECT_TIME) is 1 s instead of 15 s, which held the
+    // menu back ~13 seconds. Original: data/original-game-files/devilish-cat.swf.
   },
   {
     id: "devilish-christmas",
     title: "Devilish Christmas",
     file: "games/devilish-christmas.swf",
-    blurb: "Holiday mischief."
+    blurb: "Holiday mischief.",
+    scaleToFit: true,
+    // The .swf is patched like Devilish Cooking's: Spil's services wait
+    // (SpilSetting.MAX_CONNECT_TIME, a constant here) is 1 s instead of 15 s,
+    // which held the menu back ~9 seconds.
+    // Original: data/original-game-files/devilish-christmas.swf.
   },
   {
     id: "devilish-cooking",
     title: "Devilish Cooking",
     file: "games/devilish-cooking.swf",
-    blurb: "Cook up some mischief."
+    blurb: "Cook up some mischief.",
+    // The .swf is patched: it sat at 100% for ~13 seconds waiting on Spil's
+    // long-gone services before the menu (SpilSetting.MAX_CONNECT_TIME 15 s).
+    // That limit is now 1 s; the game carries on the same way after it.
+    // Unpatched original: data/original-game-files/devilish-cooking.swf.
   },
   {
     id: "devilish-hairdresser",
     title: "Devilish Hairdresser",
     file: "games/devilish-hairdresser.swf",
-    blurb: "Give your customers the haircut they deserve."
+    blurb: "Give your customers the haircut they deserve.",
+    scaleToFit: true
   },
   {
     id: "dragon-maker",
@@ -358,7 +365,8 @@ window.GAMES = [
     id: "my-new-room",
     title: "My New Room",
     file: "games/my-new-room.swf",
-    blurb: "Decorate a room your way."
+    blurb: "Decorate a room your way.",
+    scaleToFit: true
   },
   {
     id: "n",
@@ -514,25 +522,29 @@ window.GAMES = [
     id: "red-ball-3",
     title: "Red Ball 3",
     file: "games/red-ball-3.swf",
-    blurb: "Roll on through a brand new set of levels."
+    blurb: "Roll on through a brand new set of levels.",
+    scaleToFit: true
   },
   {
     id: "red-ball-4-vol-1",
     title: "Red Ball 4: Volume 1",
     file: "games/red-ball-4-vol-1.swf",
-    blurb: "Stop the evil black squares from squaring the world."
+    blurb: "Stop the evil black squares from squaring the world.",
+    scaleToFit: true
   },
   {
     id: "red-ball-4-vol-2",
     title: "Red Ball 4: Volume 2",
     file: "games/red-ball-4-vol-2.swf",
-    blurb: "The squares are back. Roll them out."
+    blurb: "The squares are back. Roll them out.",
+    scaleToFit: true
   },
   {
     id: "red-ball-4-vol-3",
     title: "Red Ball 4: Volume 3",
     file: "games/red-ball-4-vol-3.swf",
-    blurb: "Into the factory for the final fight."
+    blurb: "Into the factory for the final fight.",
+    scaleToFit: true
   },
   {
     id: "red-ball",
@@ -571,7 +583,8 @@ window.GAMES = [
     title: "Rubble Trouble: Moscow",
     file: "games/rubble-trouble-moscow.swf",
     blurb: "гул!!! гул!!! гул!!!",
-    quality: "medium" // lags at full quality
+    scaleToFit: true,
+    quality: "low" // lags at full quality
   },
   {
     id: "rubble-trouble-new-york",
