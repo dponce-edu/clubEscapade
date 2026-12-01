@@ -88,6 +88,12 @@ window.GAMES = [
     blurb: "Design your own anime character."
   },
   {
+    id: "aqua-grabber",
+    title: "Aqua Grabber",
+    file: "games/aqua-grabber.swf",
+    blurb: "Steer your sub and grab treasure from the sea floor."
+  },
+  {
     id: "avalanche",
     title: "Avalanche",
     file: "games/avalanche.swf",
@@ -98,6 +104,12 @@ window.GAMES = [
     title: "Awesome Tanks",
     file: "games/awesome-tanks.swf",
     blurb: "Blast enemy tanks and upgrade your own."
+  },
+  {
+    id: "bean-counters",
+    title: "Bean Counters",
+    file: "games/bean-counters.swf",
+    blurb: "Catch the coffee bags and stack them on the platform."
   },
   {
     id: "bejeweled-2",
@@ -146,6 +158,18 @@ window.GAMES = [
     title: "Cactus McCoy and the Curse of Thorns",
     file: "games/cactus-mccoy.swf",
     blurb: "Punch, shoot and lasso your way across the Wild West."
+  },
+  {
+    id: "cart-surfer",
+    title: "Cart Surfer",
+    file: "games/cart-surfer.swf",
+    blurb: "Ride a mine cart through the tunnels and pull off tricks."
+  },
+  {
+    id: "catchin-waves",
+    title: "Catchin' Waves",
+    file: "games/catchin-waves.swf",
+    blurb: "Surf the big wave and land your best tricks."
   },
   {
     id: "cheese-dreams",
@@ -254,6 +278,13 @@ window.GAMES = [
     ruffle: "0.2.0-nightly.2025.11.13"
   },
   {
+    id: "emma-its-valentines-day",
+    title: "Emma: It's Valentine's Day",
+    file: "games/emma-its-valentines-day.swf",
+    blurb: "Spot the differences on Emma's Valentine's Day.",
+    scaleToFit: true // switches Flash scaling off
+  },
+  {
     id: "fancy-pants-1",
     title: "Fancy Pants Adventures: World 1",
     file: "games/fancy-pants-1.swf",
@@ -290,6 +321,12 @@ window.GAMES = [
     blurb: "Two-player puzzles with mirrors and beams of light."
   },
   {
+    id: "flappy-bird",
+    title: "Flappy Bird",
+    file: "games/flappy-bird.swf",
+    blurb: "Tap to flap through the pipes. Don't hit them."
+  },
+  {
     id: "gold-miner",
     title: "Gold Miner",
     file: "games/gold-miner.swf",
@@ -319,6 +356,18 @@ window.GAMES = [
     title: "Hot Air 2",
     file: "games/hot-air-2/hot-air-2.swf",
     blurb: "Float your balloon past spikes and danger."
+  },
+  {
+    id: "hydro-hopper",
+    title: "Hydro Hopper",
+    file: "games/hydro-hopper.swf",
+    blurb: "Get towed behind a boat and jump the waves."
+  },
+  {
+    id: "ice-fishing",
+    title: "Ice Fishing",
+    file: "games/ice-fishing.swf",
+    blurb: "Catch fish through the ice, and dodge what isn't a fish."
   },
   {
     id: "jacksmith",
@@ -355,6 +404,13 @@ window.GAMES = [
     title: "Lightbot",
     file: "games/lightbot.swf",
     blurb: "Program a robot to light up every blue tile."
+  },
+  {
+    id: "lilith-its-valentines-day",
+    title: "Lilith: It's Valentine's Day",
+    file: "games/lilith-its-valentines-day.swf",
+    blurb: "Spot the differences on Lilith's Valentine's Day.",
+    scaleToFit: true // switches Flash scaling off
   },
   {
     id: "line-rider-2",
@@ -533,6 +589,18 @@ window.GAMES = [
     blurb: "Deal with the bugs before they take over."
   },
   {
+    id: "pizza-party-pickup",
+    title: "Pizza Party Pickup",
+    file: "games/pizza-party-pickup.swf",
+    blurb: "Deliver pizza with Zack and Cody."
+  },
+  {
+    id: "pizzatron-3000",
+    title: "Pizzatron 3000",
+    file: "games/pizzatron-3000.swf",
+    blurb: "Top pizzas to order before they roll off the line."
+  },
+  {
     id: "pokemon-towering-legends",
     title: "Pokémon Towering Legends",
     file: "games/pokemon-towering-legends.swf",
@@ -634,6 +702,12 @@ window.GAMES = [
     blurb: "Point-and-click your way out of school."
   },
   {
+    id: "rollercoaster-creator",
+    title: "Rollercoaster Creator",
+    file: "games/rollercoaster-creator.swf",
+    blurb: "Build a coaster track, then ride it."
+  },
+  {
     id: "rubble-trouble-moscow",
     title: "Rubble Trouble: Moscow",
     file: "games/rubble-trouble-moscow.swf",
@@ -722,6 +796,12 @@ window.GAMES = [
     title: "The World's Hardest Game 3",
     file: "games/worlds-hardest-game-3.swf",
     blurb: "The square is back. So are the dots."
+  },
+  {
+    id: "thin-ice",
+    title: "Thin Ice",
+    file: "games/thin-ice.swf",
+    blurb: "Melt every ice tile without getting stuck."
   },
   {
     id: "tom-and-jerry-trap-o-matic",
