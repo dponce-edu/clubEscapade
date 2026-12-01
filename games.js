@@ -382,6 +382,18 @@ window.GAMES = [
     scaleToFit: true // switches Flash scaling off, like Gravity Guy
   },
   {
+    id: "orb",
+    title: "Orb",
+    file: "games/orb.swf",
+    blurb: "Guide the orb through every level."
+  },
+  {
+    id: "orb-2",
+    title: "Orb 2",
+    file: "games/orb-2.swf",
+    blurb: "More orb, more levels."
+  },
+  {
     id: "pac-man",
     title: "Pac-Man",
     file: "games/pac-man.swf",
@@ -679,6 +691,18 @@ window.GAMES = [
     title: "Toxic 2",
     file: "games/toxic-2.swf",
     blurb: "That's... a lot of goo."
+  },
+  {
+    id: "trials",
+    title: "Trials: Flash Version",
+    file: "games/trials.swf",
+    blurb: "Ride a trials bike over every obstacle without crashing."
+  },
+  {
+    id: "trials-2",
+    title: "Trials 2",
+    file: "games/trials-2.swf",
+    blurb: "Tougher tracks for your trials bike."
   },
   {
     id: "twang",
