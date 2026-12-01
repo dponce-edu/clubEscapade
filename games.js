@@ -22,6 +22,9 @@
 //   scaleToFit optional true: always scale the game to fit its window. For a
 //          game that switches Flash's scaling off and draws at a fixed size in
 //          the top-left corner (Gravity Guy), leaving empty space or cutting off.
+//   ruffle optional Ruffle version from npm, e.g. "0.2.0-nightly.2025.11.13",
+//          for a game a newer Ruffle broke. Every other game gets the newest.
+//          Drop it once the Ruffle bug is fixed.
 //   restartOnLoad optional true: restart the game once, automatically, right
 //          after it first starts. For a game that's broken the first time it
 //          starts on a page but always works after the Restart button.
@@ -241,6 +244,16 @@ window.GAMES = [
     ]
   },
   {
+    id: "electricman-2",
+    title: "Electricman 2",
+    file: "games/electricman-2.swf",
+    blurb: "Kick, flip and slow time to beat every fighter.",
+    // Ruffle bug 23193: since 2025-11-14 every stage ends in a black screen
+    // (https://github.com/ruffle-rs/ruffle/issues/23193). The last build
+    // before the change that broke it:
+    ruffle: "0.2.0-nightly.2025.11.13"
+  },
+  {
     id: "fancy-pants-1",
     title: "Fancy Pants Adventures: World 1",
     file: "games/fancy-pants-1.swf",
@@ -251,6 +264,12 @@ window.GAMES = [
     title: "Fancy Pants Adventures: World 2",
     file: "games/fancy-pants-2.swf",
     blurb: "The Adventures of Fancy Pants Man 2: Electric Boogaloo!"
+  },
+  {
+    id: "fault-line",
+    title: "Fault Line",
+    file: "games/fault-line.swf",
+    blurb: "Fold the level to close the gaps and reach the exit."
   },
   {
     id: "fireboy-watergirl-forest-temple",
@@ -269,6 +288,12 @@ window.GAMES = [
     title: "Fireboy & Watergirl: The Light Temple",
     file: "games/fireboy-watergirl-light-temple.swf",
     blurb: "Two-player puzzles with mirrors and beams of light."
+  },
+  {
+    id: "gold-miner",
+    title: "Gold Miner",
+    file: "games/gold-miner.swf",
+    blurb: "Swing your claw to grab gold before time runs out."
   },
   {
     id: "gravity-guy",
@@ -482,6 +507,24 @@ window.GAMES = [
     title: "Papa's Scooperia",
     file: "games/papas-scooperia.swf",
     blurb: "Scoop ice cream onto fresh-baked cookies."
+  },
+  {
+    id: "papas-sushiria",
+    title: "Papa's Sushiria",
+    file: "games/papas-sushiria.swf",
+    blurb: "Roll sushi and brew bubble tea to order."
+  },
+  {
+    id: "papas-taco-mia",
+    title: "Papa's Taco Mia!",
+    file: "games/papas-taco-mia.swf",
+    blurb: "Build tacos with every topping your customers want."
+  },
+  {
+    id: "papas-wingeria",
+    title: "Papa's Wingeria",
+    file: "games/papas-wingeria.swf",
+    blurb: "Fry wings, toss them in sauce and plate them up."
   },
   {
     id: "pest-control",

@@ -103,9 +103,8 @@
   </form>
 </dialog>
 
-<!-- Ruffle: loads from a CDN. To host it yourself, download a release from
-     https://ruffle.rs/downloads and point this src at the local ruffle.js -->
-<script src="https://unpkg.com/@ruffle-rs/ruffle"></script>
+<!-- Ruffle loads from a CDN once the page knows which game it's opening (see
+     loadRuffle below), so a game can ask for an older Ruffle in games.js. -->
 <script src="games.js"></script>
 <!-- Hidden games: only loads for admins and accounts allowed to see them. -->
 <script src="games/hidden/games.js"></script>
@@ -500,6 +499,20 @@
     });
     found.then(start);
   });
+  // Ruffle from the CDN: the newest release, or the version a game names in
+  // games.js (`ruffle`) when a newer Ruffle broke it. Resolves either way; if
+  // it failed, play() says Ruffle couldn't be loaded. To host Ruffle yourself,
+  // download a release from https://ruffle.rs/downloads and point src at it.
+  function loadRuffle(version) {
+    return new Promise(function (done) {
+      var s = document.createElement("script");
+      s.src = "https://unpkg.com/@ruffle-rs/ruffle" +
+              (version ? "@" + encodeURIComponent(version) : "");
+      s.onload = s.onerror = function () { done(); };
+      document.head.appendChild(s);
+    });
+  }
+
   function start() {
     if (game) {
       setTitle("???");
@@ -513,7 +526,8 @@
       var ready = Promise.all([
         window.cloudSaves ? cloudSaves.start() : Promise.resolve(),
         unlockedHere(game.id),
-        sizeBeforeStart(game)
+        sizeBeforeStart(game),
+        loadRuffle(game.ruffle)
       ]);
       ready.then(function (results) {
         if (results[1] === "blocked") {
