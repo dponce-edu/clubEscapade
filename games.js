@@ -589,12 +589,6 @@ window.GAMES = [
     blurb: "Deal with the bugs before they take over."
   },
   {
-    id: "pizza-party-pickup",
-    title: "Pizza Party Pickup",
-    file: "games/pizza-party-pickup.swf",
-    blurb: "Deliver pizza with Zack and Cody."
-  },
-  {
     id: "pizzatron-3000",
     title: "Pizzatron 3000",
     file: "games/pizzatron-3000.swf",
