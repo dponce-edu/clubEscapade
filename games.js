@@ -223,6 +223,17 @@ window.GAMES = [
     blurb: "Pick outfits and accessories for Bee. By Raimyu."
   },
   {
+    id: "jawbreaker",
+    title: "Ed, Edd, and Eddy's Candy Machine",
+    file: "games/jawbreaker.swf",
+    blurb: "Give Jawbreaker a try!",
+    // Its sponsor intro loads orbitPowered/orbitPowered.swf, which didn't come
+    // with the game; answer with an empty one so it doesn't wait for it.
+    urlRewrite: [
+      ["orbitPowered\\.swf$", "/game-stubs/empty.swf"]
+    ]
+  },
+  {
     id: "fancy-pants-1",
     title: "Fancy Pants Adventures: World 1",
     file: "games/fancy-pants-1.swf",
@@ -282,17 +293,6 @@ window.GAMES = [
     title: "Jacksmith",
     file: "games/jacksmith.swf",
     blurb: "Forge weapons for your army, then watch them fight."
-  },
-  {
-    id: "jawbreaker",
-    title: "Jawbreaker",
-    file: "games/jawbreaker.swf",
-    blurb: "Give Jawbreaker a try!",
-    // Its sponsor intro loads orbitPowered/orbitPowered.swf, which didn't come
-    // with the game; answer with an empty one so it doesn't wait for it.
-    urlRewrite: [
-      ["orbitPowered\\.swf$", "/game-stubs/empty.swf"]
-    ]
   },
   {
     id: "junes-museum-ballet",
@@ -498,6 +498,7 @@ window.GAMES = [
     title: "Red Ball 2",
     file: "games/red-ball-2.swf",
     blurb: "More rolling, more bouncing.",
+    scaleToFit: true,
     // First start on a page: unclickable credits or a grey screen; a restart
     // always fixes it, so do one automatically.
     restartOnLoad: true,
@@ -537,7 +538,21 @@ window.GAMES = [
     id: "red-ball",
     title: "Red Ball: Definitive Edition",
     file: "games/red-ball.swf",
-    blurb: "Roll, bounce and push your way through each level."
+    blurb: "Roll, bounce and push your way through each level.",
+    // The .swf is patched: its first frame jumped straight to the menu
+    // (gotoAndStop(3)) before Ruffle had read the rest of the file, freezing
+    // the browser until Ruffle's 15-second script limit. It now calls play()
+    // instead. Unpatched original: data/original-game-files/red-ball.swf.
+    // Switches Flash scaling off and draws at 550 x 400 in the middle of the
+    // window, leaving wide empty borders around it.
+    scaleToFit: true,
+    // Same dead services as Red Ball 2 (King.com counter, MochiBot): answer
+    // them locally instead of leaving the requests to be blocked.
+    urlRewrite: [
+      ["^https?://(www\\.)?mygame\\.com/.*$", "/game-stubs/empty.txt"],
+      ["^https?://([a-z0-9-]+\\.)?king\\.com/.*$", "/game-stubs/empty.txt"],
+      ["^https?://core\\.mochibot\\.com/.*$", "/game-stubs/empty.swf"]
+    ]
   },
   {
     id: "rhythm-railroad",
@@ -587,7 +602,7 @@ window.GAMES = [
     title: "Samurai Jack",
     file: "games/samurai-jack.swf",
     blurb: "Fight your way through as Samurai Jack.",
-    // Same missing sponsor intro as Jawbreaker; answer with an empty one.
+    // Same missing sponsor intro as Ed, Edd, and Eddy's Candy Machine; answer with an empty one.
     urlRewrite: [
       ["orbitPowered\\.swf$", "/game-stubs/empty.swf"]
     ]
