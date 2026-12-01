@@ -32,8 +32,11 @@ clubescapade.example.com {
 		header Cache-Control "no-cache"
 		# The repo checkout holds files that must never be public. "hide"
 		# checks the actual file, so odd URLs like /./server/ can't get past it.
+		# Full paths: a bare name like "data" would hide every folder with that
+		# name, games' own included (Hot Air 2 loads games/hot-air-2/data/).
+		# Same list as PRIVATE_PREFIXES in server/app.py.
 		file_server {
-			hide .git .gitignore server data
+			hide /srv/club-escapade/site/.git /srv/club-escapade/site/.gitignore /srv/club-escapade/site/server /srv/club-escapade/site/data
 		}
 	}
 
