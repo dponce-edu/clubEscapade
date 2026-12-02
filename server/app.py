@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS users (
     invite_code TEXT,                          -- set until the student joins
     hidden_games INTEGER NOT NULL DEFAULT 0,   -- may see games/hidden/
     grade_level INTEGER NOT NULL DEFAULT 1,    -- 1-5; mature games need at least theirs
+    professor TEXT NOT NULL DEFAULT '',        -- homeroom teacher, e.g. Torres; '' = none
     another_game_clicks INTEGER NOT NULL DEFAULT 0, -- lifetime "Another Game?" presses
     comments_posted INTEGER NOT NULL DEFAULT 0,     -- lifetime comments (deleting doesn't lower it)
     games_rated INTEGER NOT NULL DEFAULT 0          -- games they've given stars to
@@ -176,6 +177,8 @@ def init_db():
         con.execute("ALTER TABLE users ADD COLUMN hidden_games INTEGER NOT NULL DEFAULT 0")
     if "grade_level" not in columns:
         con.execute("ALTER TABLE users ADD COLUMN grade_level INTEGER NOT NULL DEFAULT 1")
+    if "professor" not in columns:
+        con.execute("ALTER TABLE users ADD COLUMN professor TEXT NOT NULL DEFAULT ''")
     if "another_game_clicks" not in columns:
         con.execute("ALTER TABLE users ADD COLUMN another_game_clicks INTEGER NOT NULL DEFAULT 0")
     if "comments_posted" not in columns:
@@ -251,12 +254,27 @@ def proper_name_problem(name):
     return None
 
 
-def create_invite(con, username, proper_name, admin=False, grade=1):
+MAX_PROFESSOR = 50
+
+
+def clean_professor(text):
+    """A student's homeroom teacher, e.g. 'Torres'. Groups students on the
+    admin page, spelled exactly as typed. Spacing is tidied; '' means none."""
+    return " ".join(str(text or "").split())
+
+
+def professor_problem(name):
+    if len(name) > MAX_PROFESSOR:
+        return "Professor names can be up to %d characters." % MAX_PROFESSOR
+    return None
+
+
+def create_invite(con, username, proper_name, admin=False, grade=1, professor=""):
     code = new_invite_code(con)
     cur = con.execute(
         "INSERT INTO users (username, password, created, is_admin, invite_code, proper_name, "
-        "grade_level) VALUES (?, '', ?, ?, ?, ?, ?)",
-        (username, int(time.time()), 1 if admin else 0, code, proper_name, grade))
+        "grade_level, professor) VALUES (?, '', ?, ?, ?, ?, ?, ?)",
+        (username, int(time.time()), 1 if admin else 0, code, proper_name, grade, professor))
     return cur.lastrowid, code
 
 
@@ -1245,6 +1263,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             "properName": u["proper_name"], "adminName": admin_name(u),
             "admin": bool(u["is_admin"]), "banned": bool(u["banned"]),
             "hiddenGames": bool(u["hidden_games"]), "grade": u["grade_level"],
+            "professor": u["professor"],
             "timeoutUntil": u["timeout_until"] if u["timeout_until"] > now else None,
             "until": until_text(u["timeout_until"]) if u["timeout_until"] > now else None,
         } for u in con.execute("SELECT * FROM users WHERE invite_code IS NULL ORDER BY "
@@ -1481,10 +1500,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def api_admin_invites(self, con):
         self.require_admin(con)
-        rows = con.execute("SELECT id, username, proper_name, invite_code, created FROM users "
+        rows = con.execute("SELECT id, username, proper_name, professor, invite_code, created FROM users "
                            "WHERE invite_code IS NOT NULL ORDER BY id DESC")
         return 200, {"invites": [{"id": r["id"], "username": r["username"],
-                                  "adminName": admin_name(r),
+                                  "adminName": admin_name(r), "professor": r["professor"],
                                   "code": show_code(r["invite_code"]), "created": r["created"]}
                                  for r in rows]}
 
@@ -1725,10 +1744,13 @@ def cmd_add_user(args):
     proper = clean_proper_name(args.proper_name)
     if len(proper) > MAX_PROPER_NAME:
         sys.exit("Proper names can be up to %d characters." % MAX_PROPER_NAME)
+    professor = clean_professor(args.professor)
+    if professor_problem(professor):
+        sys.exit(professor_problem(professor))
     con.execute("INSERT INTO users (username, password, created, is_admin, proper_name, "
-                "grade_level) VALUES (?, ?, ?, ?, ?, ?)",
+                "grade_level, professor) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (name, hash_password(pin), int(time.time()), 1 if args.admin else 0, proper,
-                 args.grade))
+                 args.grade, professor))
     con.commit()
     kind = "Admin" if args.admin else "User"
     if args.choose:
@@ -1743,9 +1765,12 @@ def cmd_invite(args):
     problem = username_problem(con, args.username)
     proper = clean_proper_name(args.proper_name)
     problem = problem or proper_name_problem(proper)
+    professor = clean_professor(args.professor)
+    problem = problem or professor_problem(professor)
     if problem:
         sys.exit(problem)
-    _, code = create_invite(con, args.username, proper, admin=args.admin, grade=args.grade)
+    _, code = create_invite(con, args.username, proper, admin=args.admin, grade=args.grade,
+                            professor=professor)
     con.commit()
     print("Invite for %s (%s):  %s" % (proper, args.username, show_code(code)))
     print("They enter it on the Join page (join.html), pick a screen name and a PIN,")
@@ -1772,10 +1797,11 @@ def cmd_list_invites(args):
     if not rows:
         print("No unused invites.")
     for r in rows:
-        print("%s  %s  %-20s %s%s" % (show_code(r["invite_code"]),
-                                      time.strftime("%Y-%m-%d", time.localtime(r["created"])),
-                                      r["username"], r["proper_name"],
-                                      "  (admin)" if r["is_admin"] else ""))
+        print("%s  %s  %-20s %s%s%s" % (show_code(r["invite_code"]),
+                                        time.strftime("%Y-%m-%d", time.localtime(r["created"])),
+                                        r["username"], r["proper_name"],
+                                        "  professor " + r["professor"] if r["professor"] else "",
+                                        "  (admin)" if r["is_admin"] else ""))
 
 
 def cmd_reset_pin(args):
@@ -1953,6 +1979,21 @@ def cmd_set_grade(args):
     print("%s is now in grade %d." % (user["username"], args.grade))
 
 
+def cmd_set_professor(args):
+    init_db()
+    con = connect()
+    user = find_user(con, args.username)
+    professor = clean_professor(args.professor)
+    if professor_problem(professor):
+        sys.exit(professor_problem(professor))
+    con.execute("UPDATE users SET professor = ? WHERE id = ?", (professor, user["id"]))
+    con.commit()
+    if professor:
+        print("%s's professor is now %s." % (user["username"], professor))
+    else:
+        print("%s no longer has a professor." % user["username"])
+
+
 def cmd_list_users(args):
     init_db()
     con = connect()
@@ -1965,6 +2006,8 @@ def cmd_list_users(args):
             flags.insert(0, u["proper_name"])
         if not u["is_admin"]:
             flags.append("grade %d" % u["grade_level"])
+            if u["professor"]:
+                flags.append("professor %s" % u["professor"])
             flags.append("%d another-game, %d comments, %d rated"
                          % (u["another_game_clicks"], u["comments_posted"], u["games_rated"]))
         if u["timeout_until"] > time.time():
@@ -2004,11 +2047,13 @@ def main():
     au.add_argument("--force", action="store_true", help="allow a name the word filter blocks")
     au.add_argument("--proper-name", help="their name as in legal and formal contexts")
     au.add_argument("--grade", type=int, choices=GRADES, default=1, help="grade level 1-5 (default 1); mature games need at least theirs")
+    au.add_argument("--professor", help="their homeroom professor, e.g. Torres")
     iv = sub.add_parser("invite", help="make an account and print its invite code")
     iv.add_argument("username", help="what they'll log in with (they pick their screen name)")
     iv.add_argument("proper_name", help='their name as in legal and formal contexts, in quotes')
     iv.add_argument("--admin", action="store_true", help="the account will be an admin")
     iv.add_argument("--grade", type=int, choices=GRADES, default=1, help="grade level 1-5 (default 1); mature games need at least theirs")
+    iv.add_argument("--professor", help="their homeroom professor, e.g. Torres")
     sub.add_parser("list-invites", help="show invite codes nobody has used yet")
     sp = sub.add_parser("set-proper-name", help="record someone's legal/formal name")
     sp.add_argument("username")
@@ -2046,6 +2091,9 @@ def main():
     sg = sub.add_parser("set-grade", help="set a student's grade level (1-5)")
     sg.add_argument("username")
     sg.add_argument("grade", type=int, choices=GRADES)
+    sf = sub.add_parser("set-professor", help="set a student's homeroom professor")
+    sf.add_argument("username")
+    sf.add_argument("professor", help='e.g. Torres; "" removes it')
 
     args = parser.parse_args()
     CONFIG["db"] = os.path.abspath(args.db)
@@ -2061,6 +2109,8 @@ def main():
         cmd_set_flag(args, "banned", 0, "%s is unbanned.")
     elif args.command == "set-grade":
         cmd_set_grade(args)
+    elif args.command == "set-professor":
+        cmd_set_professor(args)
     elif args.command == "allow-hidden":
         cmd_set_flag(args, "hidden_games", 1, "%s can now see the hidden games.")
     elif args.command == "disallow-hidden":

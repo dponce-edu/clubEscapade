@@ -59,6 +59,8 @@
             <option value="">All</option><option value="1">1</option><option value="2">2</option>
             <option value="3">3</option><option value="4">4</option><option value="5">5</option>
           </select>
+          <label for="to-prof">Professor</label>
+          <select id="to-prof" class="prof-filter"><option value="">All</option></select>
           <label for="to-user">Student</label>
           <select id="to-user" required></select>
           <label for="to-length">For</label>
@@ -80,6 +82,8 @@
             <option value="">All</option><option value="1">1</option><option value="2">2</option>
             <option value="3">3</option><option value="4">4</option><option value="5">5</option>
           </select>
+          <label for="pin-prof">Professor</label>
+          <select id="pin-prof" class="prof-filter"><option value="">All</option></select>
           <label for="pin-user">Student</label>
           <select id="pin-user" required></select>
           <label for="pin-new">New PIN</label>
@@ -181,6 +185,7 @@
   var form = document.getElementById("timeout-form");
   var userSel = document.getElementById("to-user");
   var gradeSel = document.getElementById("to-grade");
+  var profSel = document.getElementById("to-prof");
   var students = []; // from the last loadUsers(), for the grade filter
   var lengthSel = document.getElementById("to-length");
 
@@ -340,6 +345,7 @@
           linkButton("Time out " + c.adminName, function () {
             goTo("timeouts");
             gradeSel.value = ""; // show everyone so this student is in the list
+            profSel.value = "";
             fillTimeoutStudents();
             userSel.value = c.username;
             lengthSel.focus();
@@ -354,22 +360,48 @@
 
   // ---- timeouts
 
-  // The Student list, narrowed to the chosen grade ("All": everyone).
+  // Does this student pass the Grade and Professor filters? ("All": anyone.)
+  // A professor value of "-" means students with no professor yet.
+  function matches(u, grade, prof) {
+    return (!grade || String(u.grade) === grade) &&
+           (!prof || (prof === "-" ? !u.professor : u.professor === prof));
+  }
+
+  // The Professor filters: every professor any student has, A to Z.
+  function fillProfessors() {
+    var names = [], none = false;
+    students.forEach(function (u) {
+      if (!u.professor) none = true;
+      else if (names.indexOf(u.professor) === -1) names.push(u.professor);
+    });
+    names.sort(function (a, b) { return a.localeCompare(b); });
+    document.querySelectorAll(".prof-filter").forEach(function (sel) {
+      var keep = sel.value;
+      sel.replaceChildren(new Option("All", ""));
+      names.forEach(function (n) { sel.append(new Option(n, n)); });
+      if (none && names.length) sel.append(new Option("No professor", "-"));
+      sel.value = keep;
+      if (sel.selectedIndex === -1) sel.value = "";
+    });
+  }
+
+  // The Student list, narrowed to the chosen grade and professor.
   function fillTimeoutStudents() {
     var keep = userSel.value;
-    var grade = gradeSel.value;
     userSel.replaceChildren(new Option("Pick a student", ""));
     students.forEach(function (u) {
-      if (!grade || String(u.grade) === grade) userSel.append(new Option(shown(u), u.name));
+      if (matches(u, gradeSel.value, profSel.value)) userSel.append(new Option(shown(u), u.name));
     });
     userSel.value = keep; // falls back to "Pick a student" if they're filtered out
     if (userSel.selectedIndex === -1) userSel.value = "";
   }
   gradeSel.addEventListener("change", fillTimeoutStudents);
+  profSel.addEventListener("change", fillTimeoutStudents);
 
   function loadUsers() {
     return api("GET", "/api/admin/users").then(function (data) {
       students = data.users.filter(function (u) { return !u.admin; });
+      fillProfessors();
       fillTimeoutStudents();
       fillPinStudents();
 
@@ -428,6 +460,7 @@
   var pinForm = document.getElementById("pin-form");
   var pinUser = document.getElementById("pin-user");
   var pinGrade = document.getElementById("pin-grade");
+  var pinProf = document.getElementById("pin-prof");
   var pinNew = document.getElementById("pin-new");
   var pinResult = document.getElementById("pin-result");
 
@@ -435,12 +468,13 @@
     var keep = pinUser.value;
     pinUser.replaceChildren(new Option("Pick a student", ""));
     students.forEach(function (u) {
-      if (!pinGrade.value || String(u.grade) === pinGrade.value) pinUser.append(new Option(shown(u), u.name));
+      if (matches(u, pinGrade.value, pinProf.value)) pinUser.append(new Option(shown(u), u.name));
     });
     pinUser.value = keep;
     if (pinUser.selectedIndex === -1) pinUser.value = "";
   }
   pinGrade.addEventListener("change", fillPinStudents);
+  pinProf.addEventListener("change", fillPinStudents);
 
   pinForm.addEventListener("submit", function (e) {
     e.preventDefault();
@@ -726,7 +760,8 @@
         who.textContent = inv.adminName;
         var meta = document.createElement("span");
         meta.className = "meta";
-        meta.textContent = "username " + inv.username + " · made " + ago(inv.created);
+        meta.textContent = "username " + inv.username +
+          (inv.professor ? " · professor " + inv.professor : "") + " · made " + ago(inv.created);
         li.append(code, " · ", who, " · ", meta); // plain text only
         invitesEl.append(li);
       });
