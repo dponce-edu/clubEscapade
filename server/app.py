@@ -269,6 +269,18 @@ def professor_problem(name):
     return None
 
 
+def logout_class(con, professor):
+    """End every session of the students (not admins) with this professor.
+    How many students that is, or None if nobody has that professor."""
+    ids = [r["id"] for r in con.execute(
+        "SELECT id FROM users WHERE professor = ? AND is_admin = 0 AND invite_code IS NULL",
+        (professor,))]
+    if not ids:
+        return None
+    con.executemany("DELETE FROM sessions WHERE user_id = ?", [(i,) for i in ids])
+    return len(ids)
+
+
 def create_invite(con, username, proper_name, admin=False, grade=1, professor=""):
     code = new_invite_code(con)
     cur = con.execute(
@@ -742,6 +754,7 @@ ROUTES = [
     ("POST", r"/api/admin/unlocks", "admin_set_unlocks"),
     ("POST", r"/api/admin/grade", "admin_grade"),
     ("POST", r"/api/admin/reset-pin", "admin_reset_pin"),
+    ("POST", r"/api/admin/logout-class", "admin_logout_class"),
     ("POST", r"/api/admin/my-pin", "admin_my_pin"),
     ("GET", r"/api/admin/games", "admin_games"),
     ("GET", r"/api/admin/log", "admin_log"),
@@ -1431,6 +1444,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         log_admin(con, admin, "Reset %s's PIN" % admin_name(user))
         return 200, {"name": user["username"], "adminName": admin_name(user), "pin": pin}
 
+    def api_admin_logout_class(self, con):
+        """Body: {"professor": NAME}. Logs out every student with that
+        professor, on every computer. They can log straight back in."""
+        admin = self.require_admin(con)
+        professor = clean_professor(self.json_body().get("professor"))
+        need(professor, 400, "Pick a professor.")
+        count = logout_class(con, professor)
+        need(count is not None, 404, "No students have the professor %s." % professor)
+        log_admin(con, admin, "Logged out %s's class (%d student%s)"
+                  % (professor, count, "" if count == 1 else "s"))
+        return 200, {"professor": professor, "students": count}
+
     def api_admin_my_pin(self, con):
         """Body: {"current": PIN, "pin": new PIN}. Changes the admin's own PIN
         and logs them out everywhere else; this browser stays logged in."""
@@ -1650,6 +1675,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         known = game_ids(user)
         return 200, {"ratings": {r["game"]: {"avg": round(r["avg"], 2), "count": r["count"]}
                                  for r in rows if r["game"] in known}}
+
+    def log_request(self, code="-", size="-"):
+        # Every logged-in page asks /api/me every few seconds to notice a
+        # timeout or log-out (account.js). Leave the ordinary answers out of
+        # the log, or they'd drown everything else.
+        if str(code) == "200" and self.path.split("?", 1)[0] == "/api/me":
+            return
+        super().log_request(code, size)
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s %s\n" % (self.client_ip(), fmt % args))
@@ -1994,6 +2027,18 @@ def cmd_set_professor(args):
         print("%s no longer has a professor." % user["username"])
 
 
+def cmd_logout_class(args):
+    init_db()
+    con = connect()
+    professor = clean_professor(args.professor)
+    count = logout_class(con, professor)
+    if count is None:
+        sys.exit("No students have the professor %s." % professor)
+    con.commit()
+    print("Logged out %d student%s in %s's class." % (count, "" if count == 1 else "s",
+                                                       professor))
+
+
 def cmd_list_users(args):
     init_db()
     con = connect()
@@ -2091,6 +2136,8 @@ def main():
     sg = sub.add_parser("set-grade", help="set a student's grade level (1-5)")
     sg.add_argument("username")
     sg.add_argument("grade", type=int, choices=GRADES)
+    sub.add_parser("logout-class", help="log out every student with this professor"
+                   ).add_argument("professor")
     sf = sub.add_parser("set-professor", help="set a student's homeroom professor")
     sf.add_argument("username")
     sf.add_argument("professor", help='e.g. Torres; "" removes it')
@@ -2111,6 +2158,8 @@ def main():
         cmd_set_grade(args)
     elif args.command == "set-professor":
         cmd_set_professor(args)
+    elif args.command == "logout-class":
+        cmd_logout_class(args)
     elif args.command == "allow-hidden":
         cmd_set_flag(args, "hidden_games", 1, "%s can now see the hidden games.")
     elif args.command == "disallow-hidden":

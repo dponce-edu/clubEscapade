@@ -53,6 +53,11 @@
   var msg = document.getElementById("msg");
   var busy = false;
 
+  // Sent here because their session ended (account.js): say so.
+  if (new URLSearchParams(location.search).get("ended")) {
+    msg.textContent = "You were logged out. Log in again to keep playing.";
+  }
+
   pinEl.maxLength = PIN_LENGTH;
 
   // Go back to the page that sent us here, but only to a page on this site.

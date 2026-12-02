@@ -18,7 +18,7 @@
 <!-- Admin tools. Anyone logged in can load this page, but every request it
      makes is refused by the server unless the account is an admin.
      Sidebar on the left picks which tool shows on the right (#reports,
-     #timeouts, #pins, #invites, #games, #log, #playtime, #mypin in the address, so a refresh stays put).
+     #timeouts, #pins, #logout-class, #invites, #games, #log, #playtime, #mypin in the address, so a refresh stays put).
      Pending invites can be viewed here, but making, replacing and deleting
      them, hidden-games access, grade levels and per-student unlocks aren't
      on this page for now; the server and command line still have them all
@@ -32,6 +32,7 @@
         <span id="report-count" class="side-count" hidden></span></a>
       <a class="side-item" href="#timeouts" data-panel="timeouts">Timeout a student</a>
       <a class="side-item" href="#pins" data-panel="pins">Reset a student's PIN</a>
+      <a class="side-item" href="#logout-class" data-panel="logout-class">Log out a class</a>
       <a class="side-item" href="#invites" data-panel="invites">View pending invites</a>
       <h2 class="side-group">Games</h2>
       <a class="side-item" href="#games" data-panel="games">Game settings</a>
@@ -110,6 +111,19 @@
           <p id="pin-value" class="pin-value"></p>
           <p class="muted">Give it to them in person. It won't be shown again.</p>
         </div>
+      </section>
+
+      <section id="panel-logout-class" class="admin-panel" hidden>
+        <h2>Log out a class</h2>
+        <p class="muted">Logs out every student with that professor, on every
+          computer, right away. They can log straight back in with their PIN.
+          Game progress from the last few seconds may not be saved.</p>
+        <form id="class-form" class="timeout-form">
+          <label for="class-prof">Professor</label>
+          <select id="class-prof" required></select>
+          <span id="class-count" class="muted"></span>
+          <button type="submit">Log out class</button>
+        </form>
       </section>
 
       <section id="panel-invites" class="admin-panel" hidden>
@@ -277,7 +291,7 @@
 
   // ---- sidebar: one panel at a time, chosen by the address's #name
 
-  var PANELS = ["reports", "timeouts", "pins", "invites", "games", "log", "playtime", "mypin"];
+  var PANELS = ["reports", "timeouts", "pins", "logout-class", "invites", "games", "log", "playtime", "mypin"];
   function showPanel() {
     var name = location.hash.slice(1);
     if (PANELS.indexOf(name) === -1) name = "reports";
@@ -423,6 +437,7 @@
     return api("GET", "/api/admin/users").then(function (data) {
       students = data.users.filter(function (u) { return !u.admin; });
       fillProfessors();
+      fillClassProfessors();
       fillTimeoutStudents();
       fillPinStudents();
 
@@ -760,6 +775,54 @@
       });
     }).catch(fail);
   }
+
+  // ---- log out a class
+
+  var classForm = document.getElementById("class-form");
+  var classProf = document.getElementById("class-prof");
+  var classCount = document.getElementById("class-count");
+  var classButton = classForm.querySelector("button");
+
+  function classSize(prof) {
+    return students.filter(function (u) { return u.professor === prof; }).length;
+  }
+  function showClassCount() {
+    classCount.textContent = classProf.value ? plural(classSize(classProf.value), "student") : "";
+  }
+  // Every professor any student has, A to Z.
+  function fillClassProfessors() {
+    var keep = classProf.value;
+    var names = [];
+    students.forEach(function (u) {
+      if (u.professor && names.indexOf(u.professor) === -1) names.push(u.professor);
+    });
+    names.sort(function (a, b) { return a.localeCompare(b); });
+    classProf.replaceChildren(new Option(names.length ? "Pick a professor" : "No professors yet", ""));
+    names.forEach(function (n) { classProf.append(new Option(n, n)); });
+    classProf.value = keep;
+    if (classProf.selectedIndex === -1) classProf.value = "";
+    showClassCount();
+  }
+  classProf.addEventListener("change", showClassCount);
+
+  classForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!classProf.value) { say("Pick a professor first."); classProf.focus(); return; }
+    var prof = classProf.value;
+    twoStep(classButton, "Log out " + plural(classSize(prof), "student") + "?", function () {
+      api("POST", "/api/admin/logout-class", { professor: prof })
+        .then(function (r) {
+          say("Logged out " + plural(r.students, "student") + " in " + r.professor + "'s class.");
+          loadLog();
+        })
+        .catch(fail)
+        .then(function () {
+          classButton.disabled = false;
+          delete classButton.dataset.armed;
+          classButton.textContent = "Log out class";
+        });
+    });
+  });
 
   // ---- pending invites (view only)
 

@@ -24,6 +24,38 @@
   }
   window.siteLogout = logout;
 
+  // Logged out from elsewhere: a timeout, a ban, "Log out a class", a PIN
+  // reset, or Log out in another tab. The server already ended the session,
+  // so close the game at once and go to the log-in page, which explains a
+  // timeout if they try to log back in. Their saves stay in this browser; a
+  // different student logging in here wipes them first (saves.js).
+  var CHECK_EVERY = 5000; // milliseconds
+  var kicked = false;
+  function kick() {
+    if (kicked) return;
+    kicked = true;
+    var game = document.querySelector("ruffle-player");
+    if (game) game.remove();
+    location.replace("login.html?ended=1&next=" +
+                     encodeURIComponent(location.pathname + location.search));
+  }
+  // Only a clear "nobody's logged in" from the server counts: no answer
+  // (server restarting, wifi blip) leaves the page alone.
+  function checkSession() {
+    if (kicked || document.visibilityState === "hidden") return;
+    fetch("/api/me", { credentials: "same-origin", cache: "no-store" }).then(function (res) {
+      var type = res.headers.get("Content-Type") || "";
+      return res.ok && type.indexOf("application/json") !== -1 ? res.json() : null;
+    }).then(function (data) {
+      if (data && data.user === null) kick();
+    }).catch(function () {});
+  }
+  function watchSession() {
+    setInterval(checkSession, CHECK_EVERY);
+    // Coming back to a tab that sat in the background: check right away.
+    document.addEventListener("visibilitychange", checkSession);
+  }
+
   function show(user) {
     var box = document.createElement("div");
     box.className = "corner-account";
@@ -59,6 +91,6 @@
     var type = res.headers.get("Content-Type") || "";
     return res.ok && type.indexOf("application/json") !== -1 ? res.json() : null;
   }).then(function (data) {
-    if (data && data.user) show(data.user);
+    if (data && data.user) { show(data.user); watchSession(); }
   }).catch(function () {});
 })();
