@@ -119,12 +119,15 @@ Run these with `sudo -u clubescapade python3 /srv/club-escapade/site/server/app.
 
 To add a student, use "Invite a student" on the admin tools page, or
 `invite USERNAME "Proper Name"` on the Pi. Either gives you a code like
-`K7MP-3XQA`. The student opens the Join page (linked from the log-in page,
-or `join.html?code=K7MP-3XQA`), enters the code, picks a screen name, and
+`K7MP`. The student opens the Join page (linked from the log-in page,
+or `join.html?code=K7MP`), enters the code, picks a screen name, and
 picks a 6-digit PIN twice. Then they're logged in, and the code stops working.
 Students can't reset their own PIN. Use `reset-pin USERNAME` and give them the
-new one. Codes are 8 letters and numbers. Wrong guesses are limited to 50 per
-15 minutes per IP address.
+new one. Codes are 4 letters and numbers (older 8-character codes like
+`K7MP-3XQA` still work). Wrong guesses are limited to 50 per 15 minutes per
+IP address, and 100 an hour from everyone together. Short codes are easy to
+guess, so make invites when students are about to join, and "Delete" any
+nobody used.
 
 **Admin tools page:** admins land on it after logging in, and there's an
 "Admin tools" link on the homepage (`admin.html`). It lists reported

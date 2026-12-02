@@ -601,6 +601,7 @@ button:disabled { opacity: .5; cursor: progress; }
 .admin .timeout-form { justify-content: flex-start; }
 .admin-sidebar .side-group { margin-top: 1rem; }
 .admin-log li { padding: .45rem .8rem; }
+.invite-code { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .1em; }
 /* Play time tables: name, then Today / 7 days / All time and an extra column. */
 .pt-table { margin: .5rem 0 1.5rem; border: 2px solid var(--bezel); background: rgba(0, 0, 0, .85); }
 .pt-row {

@@ -19,7 +19,7 @@
      the account and its username (what the student logs in with). Here the
      student enters the code, picks a screen name (what everyone else sees)
      and a PIN (twice). Anyone can see this page. A link like
-     join.html?code=K7MP-3XQA fills in the code. -->
+     join.html?code=K7MP fills in the code. -->
 <div class="wrap">
   <header>
     <p id="step-title">Join with your invite code.</p>
@@ -30,7 +30,7 @@
     <form id="step-code" class="pin-login" novalidate>
       <label for="code">Invite code</label>
       <input id="code" class="code-input" type="text" autocomplete="off" autocapitalize="characters"
-             spellcheck="false" maxlength="12" placeholder="XXXX-XXXX" required autofocus>
+             spellcheck="false" maxlength="12" placeholder="XXXX" required autofocus>
       <button type="submit">Next</button>
       <p class="muted auth-note">Already joined? <a href="login.html">Log in</a>.</p>
     </form>
@@ -208,7 +208,7 @@
     b.addEventListener("click", function () { show(b.dataset.to); });
   });
 
-  // join.html?code=K7MP-3XQA fills in the code.
+  // join.html?code=K7MP fills in the code.
   var given = new URLSearchParams(location.search).get("code");
   if (given) codeEl.value = given;
 })();

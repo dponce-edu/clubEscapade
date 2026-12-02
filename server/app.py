@@ -200,21 +200,26 @@ def init_db():
 # account has no PIN, so nobody can log in to it.
 
 INVITE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
+# 4 characters (31^4, about 920,000 codes) is short enough to read out in
+# class. That's only safe because wrong guesses are capped site-wide as well
+# as per IP address (see find_invite). Older 8-character codes still work.
+INVITE_LENGTH = 4
 
 
 def new_invite_code(con):
     while True:
-        code = "".join(secrets.choice(INVITE_CHARS) for _ in range(8))
+        code = "".join(secrets.choice(INVITE_CHARS) for _ in range(INVITE_LENGTH))
         if not con.execute("SELECT 1 FROM users WHERE invite_code = ?", (code,)).fetchone():
             return code
 
 
 def show_code(code):
-    return code[:4] + "-" + code[4:]
+    """'K7MP' stays as it is; an older 'K7MP3XQA' shows as 'K7MP-3XQA'."""
+    return code if len(code) <= 4 else code[:4] + "-" + code[4:]
 
 
 def clean_code(text):
-    """What someone typed -> stored form: 'k7mp 3xqa' -> 'K7MP3XQA'."""
+    """What someone typed -> stored form: 'k7mp' -> 'K7MP', 'k7mp-3xqa' -> 'K7MP3XQA'."""
     return re.sub(r"[^A-Z0-9]", "", str(text).upper())
 
 
@@ -1031,11 +1036,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         fail_key = "invitefail:" + self.client_ip()
         need(LIMITS.allowed(fail_key, 50, 900), 429,
              "Too many wrong codes from here. Wait 15 minutes and try again.")
+        # Codes are short, so also cap wrong guesses from everywhere together:
+        # at most 2,400 a day, or about a 1 in 380 chance a day of hitting any
+        # one unused code.
+        need(LIMITS.allowed("invitefail:all", 100, 3600), 429,
+             "Too many wrong codes have been tried. Wait a while and try again.")
         code = clean_code(code or "")
         user = con.execute("SELECT * FROM users WHERE invite_code = ?",
-                           (code,)).fetchone() if len(code) == 8 else None
+                           (code,)).fetchone() if len(code) in (4, 8) else None
         if user is None:
             LIMITS.add(fail_key)
+            LIMITS.add("invitefail:all")
             raise ApiError(404, "That code doesn't work. Check it and try again.")
         return user
 

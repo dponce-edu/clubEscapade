@@ -18,8 +18,9 @@
 <!-- Admin tools. Anyone logged in can load this page, but every request it
      makes is refused by the server unless the account is an admin.
      Sidebar on the left picks which tool shows on the right (#reports,
-     #timeouts, #pins, #games, #log, #playtime, #mypin in the address, so a refresh stays put).
-     Invites, hidden-games access, grade levels and per-student unlocks aren't
+     #timeouts, #pins, #invites, #games, #log, #playtime, #mypin in the address, so a refresh stays put).
+     Pending invites can be viewed here, but making, replacing and deleting
+     them, hidden-games access, grade levels and per-student unlocks aren't
      on this page for now; the server and command line still have them all
      (see `python3 server/app.py --help`). -->
 <div class="wrap wide">
@@ -31,6 +32,7 @@
         <span id="report-count" class="side-count" hidden></span></a>
       <a class="side-item" href="#timeouts" data-panel="timeouts">Timeout a student</a>
       <a class="side-item" href="#pins" data-panel="pins">Reset a student's PIN</a>
+      <a class="side-item" href="#invites" data-panel="invites">View pending invites</a>
       <h2 class="side-group">Games</h2>
       <a class="side-item" href="#games" data-panel="games">Game settings</a>
       <h2 class="side-group">Logs</h2>
@@ -90,6 +92,14 @@
           <p id="pin-value" class="pin-value"></p>
           <p class="muted">Give it to them in person. It won't be shown again.</p>
         </div>
+      </section>
+
+      <section id="panel-invites" class="admin-panel" hidden>
+        <h2>Pending invites</h2>
+        <p class="muted">Invite codes nobody has used yet, newest first. A student
+          enters theirs on the Join page. Unused codes can be guessed, so delete
+          any that aren't needed (<code>delete-user USERNAME</code> on the Pi).</p>
+        <ul id="invites" class="comments admin-log"></ul>
       </section>
 
       <section id="panel-mypin" class="admin-panel" hidden>
@@ -247,7 +257,7 @@
 
   // ---- sidebar: one panel at a time, chosen by the address's #name
 
-  var PANELS = ["reports", "timeouts", "pins", "games", "log", "playtime", "mypin"];
+  var PANELS = ["reports", "timeouts", "pins", "invites", "games", "log", "playtime", "mypin"];
   function showPanel() {
     var name = location.hash.slice(1);
     if (PANELS.indexOf(name) === -1) name = "reports";
@@ -260,6 +270,7 @@
     });
     say("");
     if (name === "playtime") loadPlaytime();
+    if (name === "invites") loadInvites();
     if (name !== "pins") pinResult.hidden = true; // don't leave a PIN on screen
   }
   window.addEventListener("hashchange", showPanel);
@@ -689,6 +700,35 @@
         who.textContent = e.admin;
         li.append(when, " · ", who, " · ", e.action); // plain text only
         logEl.append(li);
+      });
+    }).catch(fail);
+  }
+
+  // ---- pending invites (view only)
+
+  var invitesEl = document.getElementById("invites");
+
+  function loadInvites() {
+    return api("GET", "/api/admin/invites").then(function (data) {
+      invitesEl.replaceChildren();
+      if (!data.invites.length) {
+        var none = document.createElement("li");
+        none.className = "empty";
+        none.textContent = "No pending invites.";
+        invitesEl.append(none);
+      }
+      data.invites.forEach(function (inv) {
+        var li = document.createElement("li");
+        var code = document.createElement("strong");
+        code.className = "invite-code";
+        code.textContent = inv.code;
+        var who = document.createElement("strong");
+        who.textContent = inv.adminName;
+        var meta = document.createElement("span");
+        meta.className = "meta";
+        meta.textContent = "username " + inv.username + " · made " + ago(inv.created);
+        li.append(code, " · ", who, " · ", meta); // plain text only
+        invitesEl.append(li);
       });
     }).catch(fail);
   }
