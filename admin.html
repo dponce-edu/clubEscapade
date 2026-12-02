@@ -23,7 +23,7 @@
      them, hidden-games access, grade levels and per-student unlocks aren't
      on this page for now; the server and command line still have them all
      (see `python3 server/app.py --help`). -->
-<div class="wrap wide">
+<div class="wrap wide admin-console">
   <h1 class="sr-only">Admin tools</h1>
   <div id="tools" class="admin-layout" hidden>
     <nav class="admin-sidebar" aria-labelledby="sidebar-title">
@@ -53,19 +53,26 @@
       <section id="panel-timeouts" class="admin-panel" hidden>
         <h2>Timeout a student</h2>
         <p class="muted">They're logged out right away and can't use the site until it ends.</p>
-        <form id="timeout-form" class="timeout-form">
-          <label for="to-grade">Grade</label>
-          <select id="to-grade">
-            <option value="">All</option><option value="1">1</option><option value="2">2</option>
-            <option value="3">3</option><option value="4">4</option><option value="5">5</option>
-          </select>
-          <label for="to-prof">Professor</label>
-          <select id="to-prof" class="prof-filter"><option value="">All</option></select>
-          <label for="to-user">Student</label>
-          <select id="to-user" required></select>
-          <label for="to-length">For</label>
-          <select id="to-length"></select>
-          <button type="submit">Time out</button>
+        <form id="timeout-form" class="student-form">
+          <div class="filter-row" role="group" aria-label="Find a student">
+            <span class="filter-label">Find by</span>
+            <label for="to-grade">Grade</label>
+            <select id="to-grade">
+              <option value="">All</option><option value="1">1</option><option value="2">2</option>
+              <option value="3">3</option><option value="4">4</option><option value="5">5</option>
+            </select>
+            <label for="to-prof">Professor</label>
+            <select id="to-prof" class="prof-filter"><option value="">All</option></select>
+            <label for="to-search">Search</label>
+            <input id="to-search" type="search" autocomplete="off" placeholder="Any name">
+          </div>
+          <div class="timeout-form">
+            <label for="to-user">Student</label>
+            <select id="to-user" required></select>
+            <label for="to-length">For</label>
+            <select id="to-length"></select>
+            <button type="submit">Time out</button>
+          </div>
         </form>
 
         <h3>Timed out now</h3>
@@ -76,20 +83,27 @@
         <h2>Reset a student's PIN</h2>
         <p class="muted">For a student who forgot theirs. They get a new PIN and are
           logged out everywhere. Leave "New PIN" blank for a random one.</p>
-        <form id="pin-form" class="timeout-form">
-          <label for="pin-grade">Grade</label>
-          <select id="pin-grade">
-            <option value="">All</option><option value="1">1</option><option value="2">2</option>
-            <option value="3">3</option><option value="4">4</option><option value="5">5</option>
-          </select>
-          <label for="pin-prof">Professor</label>
-          <select id="pin-prof" class="prof-filter"><option value="">All</option></select>
-          <label for="pin-user">Student</label>
-          <select id="pin-user" required></select>
-          <label for="pin-new">New PIN</label>
-          <input id="pin-new" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
-                 autocomplete="off" placeholder="Random" class="pin-input">
-          <button type="submit">Reset PIN</button>
+        <form id="pin-form" class="student-form">
+          <div class="filter-row" role="group" aria-label="Find a student">
+            <span class="filter-label">Find by</span>
+            <label for="pin-grade">Grade</label>
+            <select id="pin-grade">
+              <option value="">All</option><option value="1">1</option><option value="2">2</option>
+              <option value="3">3</option><option value="4">4</option><option value="5">5</option>
+            </select>
+            <label for="pin-prof">Professor</label>
+            <select id="pin-prof" class="prof-filter"><option value="">All</option></select>
+            <label for="pin-search">Search</label>
+            <input id="pin-search" type="search" autocomplete="off" placeholder="Any name">
+          </div>
+          <div class="timeout-form">
+            <label for="pin-user">Student</label>
+            <select id="pin-user" required></select>
+            <label for="pin-new">New PIN</label>
+            <input id="pin-new" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+                   autocomplete="off" placeholder="Random" class="pin-input">
+            <button type="submit">Reset PIN</button>
+          </div>
         </form>
         <div id="pin-result" class="pin-result" hidden>
           <p><strong id="pin-who"></strong>'s new PIN is</p>
@@ -159,7 +173,7 @@
   <p id="loading" class="muted" role="status">Loading…</p>
 </div>
 
-<dialog id="confirm-disable">
+<dialog id="confirm-disable" class="admin-console">
   <form method="dialog">
     <p>Are you sure you want to disable this game?
       Disabling a game disables it for <strong>all students.</strong></p>
@@ -186,6 +200,7 @@
   var userSel = document.getElementById("to-user");
   var gradeSel = document.getElementById("to-grade");
   var profSel = document.getElementById("to-prof");
+  var searchEl = document.getElementById("to-search");
   var students = []; // from the last loadUsers(), for the grade filter
   var lengthSel = document.getElementById("to-length");
 
@@ -346,6 +361,7 @@
             goTo("timeouts");
             gradeSel.value = ""; // show everyone so this student is in the list
             profSel.value = "";
+            searchEl.value = "";
             fillTimeoutStudents();
             userSel.value = c.username;
             lengthSel.focus();
@@ -360,11 +376,15 @@
 
   // ---- timeouts
 
-  // Does this student pass the Grade and Professor filters? ("All": anyone.)
-  // A professor value of "-" means students with no professor yet.
-  function matches(u, grade, prof) {
+  // Does this student pass the Grade, Professor and Search filters? ("All"
+  // or an empty search: anyone.) A professor value of "-" means students with
+  // no professor yet. Search looks in the proper name, screen name and username.
+  function matches(u, grade, prof, search) {
+    var text = (search || "").trim().toLowerCase();
+    var names = [u.adminName, u.screenName, u.name].join(" ").toLowerCase();
     return (!grade || String(u.grade) === grade) &&
-           (!prof || (prof === "-" ? !u.professor : u.professor === prof));
+           (!prof || (prof === "-" ? !u.professor : u.professor === prof)) &&
+           (!text || names.indexOf(text) !== -1);
   }
 
   // The Professor filters: every professor any student has, A to Z.
@@ -390,13 +410,14 @@
     var keep = userSel.value;
     userSel.replaceChildren(new Option("Pick a student", ""));
     students.forEach(function (u) {
-      if (matches(u, gradeSel.value, profSel.value)) userSel.append(new Option(shown(u), u.name));
+      if (matches(u, gradeSel.value, profSel.value, searchEl.value)) userSel.append(new Option(shown(u), u.name));
     });
     userSel.value = keep; // falls back to "Pick a student" if they're filtered out
     if (userSel.selectedIndex === -1) userSel.value = "";
   }
   gradeSel.addEventListener("change", fillTimeoutStudents);
   profSel.addEventListener("change", fillTimeoutStudents);
+  searchEl.addEventListener("input", fillTimeoutStudents);
 
   function loadUsers() {
     return api("GET", "/api/admin/users").then(function (data) {
@@ -461,6 +482,7 @@
   var pinUser = document.getElementById("pin-user");
   var pinGrade = document.getElementById("pin-grade");
   var pinProf = document.getElementById("pin-prof");
+  var pinSearch = document.getElementById("pin-search");
   var pinNew = document.getElementById("pin-new");
   var pinResult = document.getElementById("pin-result");
 
@@ -468,13 +490,14 @@
     var keep = pinUser.value;
     pinUser.replaceChildren(new Option("Pick a student", ""));
     students.forEach(function (u) {
-      if (matches(u, pinGrade.value, pinProf.value)) pinUser.append(new Option(shown(u), u.name));
+      if (matches(u, pinGrade.value, pinProf.value, pinSearch.value)) pinUser.append(new Option(shown(u), u.name));
     });
     pinUser.value = keep;
     if (pinUser.selectedIndex === -1) pinUser.value = "";
   }
   pinGrade.addEventListener("change", fillPinStudents);
   pinProf.addEventListener("change", fillPinStudents);
+  pinSearch.addEventListener("input", fillPinStudents);
 
   pinForm.addEventListener("submit", function (e) {
     e.preventDefault();

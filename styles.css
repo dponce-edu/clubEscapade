@@ -45,7 +45,7 @@ body::after {
   inset: 0;
   z-index: -1;
   background: #000;
-  opacity: var(--dim, .5);
+  opacity: var(--dim, .6);
   pointer-events: none;
 }
 @keyframes star-drift {
@@ -410,7 +410,7 @@ body.play { padding-bottom: 1rem; } /* game page: room for a bigger game */
 }
 .stars button.on, .stars button:hover { color: var(--ink); }
 
-input[type="text"], input[type="password"], textarea, select {
+input[type="text"], input[type="password"], input[type="search"], textarea, select {
   font: inherit;
   color: var(--ink);
   background: #000;
@@ -657,6 +657,13 @@ button:disabled { opacity: .5; cursor: progress; }
   justify-content: center;
 }
 .timeout-form select { min-width: 9rem; }
+/* Admin student forms: a "Find by" row of filters, then the Student row. */
+.student-form { display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; }
+.filter-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
+              align-self: stretch; padding-bottom: .75rem; border-bottom: 2px solid var(--bezel); }
+.filter-row .filter-label { font-weight: bold; margin-right: .25rem; }
+.filter-row select { min-width: 6rem; }
+.filter-row input[type="search"] { width: 12rem; }
 
 /* ---------- Join with an invite code (join.html) ---------- */
 .code-input { font-size: 1.6rem; text-align: center; letter-spacing: .15em; text-transform: uppercase; }
@@ -730,3 +737,26 @@ button:disabled { opacity: .5; cursor: progress; }
 .pin-result { margin-top: 1rem; padding: 0.75rem 1rem; border: 2px solid var(--accent); }
 .pin-result p { margin: 0.25rem 0; }
 .pin-value { font-family: monospace; font-size: 2rem; letter-spacing: 0.3em; font-weight: bold; }
+
+/* ---------- Admin console text: 5px larger than the rest of the site ----------
+   Body text goes from 16px to 21px; every other size on the admin page gets
+   the same 5px added. The title bar across the top stays as on other pages. */
+.admin-console { font-size: 21px; }
+/* Room for the bigger text: a wider sidebar and play-time number columns. */
+.admin-console .admin-layout { grid-template-columns: 20rem minmax(0, 1fr); }
+.admin-console .pt-row { grid-template-columns: minmax(0, 1fr) repeat(3, 7.5rem) 8.5rem; }
+.admin-console .admin-sidebar h2, .admin-console .admin h2 { font-size: calc(1.2rem + 5px); }
+.admin-console .admin h3 { font-size: calc(1rem + 5px); }
+.admin-console .side-count,
+.admin-console .pt-head, .admin-console .pt-extra { font-size: calc(.85rem + 5px); }
+.admin-console .comments .meta, .admin-console .pt-sub,
+.admin-console .gs-toggle { font-size: calc(.9rem + 5px); }
+.admin-console .gs-tag { font-size: calc(.75rem + 5px); }
+.admin-console .pin-input, .admin-console .pin-value { font-size: calc(2rem + 5px); }
+.admin-console .pin-input { width: 6.5em; } /* six bigger digits still fit */
+.admin-console .pin-form { grid-template-columns: max-content auto; }
+@media (max-width: 760px) {
+  .admin-console .admin-layout { grid-template-columns: 1fr; }
+  .admin-console .pt-row { grid-template-columns: minmax(0, 1fr) repeat(3, 5.5rem);
+                           font-size: calc(.85rem + 5px); }
+}
