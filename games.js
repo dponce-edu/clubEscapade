@@ -456,6 +456,12 @@ window.GAMES = [
     blurb: "Ninja platformer. Dodge the drones, grab the gold."
   },
   {
+    id: "night-fury-maker",
+    title: "Night Fury Maker",
+    file: "games/night-fury-maker.swf",
+    blurb: "Design your own Night Fury dragon."
+  },
+  {
     id: "off-the-rails",
     title: "Off the Rails",
     file: "games/off-the-rails.swf",
@@ -690,12 +696,6 @@ window.GAMES = [
     blurb: "Keep the beat and keep the train rolling."
   },
   {
-    id: "riddle-school",
-    title: "Riddle School",
-    file: "games/riddle-school.swf",
-    blurb: "Point-and-click your way out of school."
-  },
-  {
     id: "rollercoaster-creator",
     title: "Rollercoaster Creator",
     file: "games/rollercoaster-creator.swf",
@@ -760,6 +760,18 @@ window.GAMES = [
     title: "Super Mario 63",
     file: "games/super-mario-63.swf",
     blurb: "Fan-made Mario adventure collecting Shine Sprites and Star Coins."
+  },
+  {
+    id: "super-mario-flash",
+    title: "Super Mario Flash",
+    file: "games/super-mario-flash.swf",
+    blurb: "Fan-made Mario platformer, with a level editor."
+  },
+  {
+    id: "super-mario-flash-2",
+    title: "Super Mario Flash 2",
+    file: "games/super-mario-flash-2.swf",
+    blurb: "The sequel to Super Mario Flash, with power-up suits and a level editor."
   },
   {
     id: "super-smash-flash",
