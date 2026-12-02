@@ -684,6 +684,13 @@ button:disabled { opacity: .5; cursor: progress; }
 .join-page .pin-login { max-width: 22rem; }
 .join-page .pin-login label { font-size: 1.15em; }
 .join-page .pin-login .hint { font-size: .95em; }
+/* "Enter your PIN one more time" pop-up on the Join page. */
+dialog.pin-again { font-size: 20px; max-width: min(92vw, 24rem); }
+.pin-again .pin-login { max-width: none; }
+.pin-again .pin-again-title { font-size: 1.6em; font-weight: 700; line-height: 1.25; }
+.pin-again .hint { color: var(--ink); font-size: .95em; }
+dialog.welcome { padding: 2rem 1.75rem; }
+dialog.welcome .pin-again-title { margin-bottom: .75rem; }
 .comments .body { margin-top: .3rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .card .rating { color: var(--ink); font-size: .65rem; margin-top: 0; }

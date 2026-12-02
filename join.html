@@ -63,6 +63,24 @@
   </main>
 </div>
 
+<!-- Step 3, second time: a pop-up to type the PIN once more, so it's
+     impossible to miss. Its own number pad; Start over closes it. -->
+<dialog id="pin-again" class="pin-again" aria-labelledby="pin-again-title">
+  <form class="pin-login" novalidate onsubmit="return false">
+    <p id="pin-again-title" class="pin-again-title">Enter your PIN one more time</p>
+    <p class="hint">To make sure you've got it right.</p>
+    <label for="pin2" class="sr-only">Your PIN again</label>
+    <input id="pin2" class="pin-input" type="password" inputmode="none" autocomplete="new-password">
+    <div id="keypad2"></div>
+    <button type="button" class="quiet" id="pin-again-restart">Start over</button>
+  </form>
+</dialog>
+
+<!-- After joining: a welcome, then the homepage 3 seconds later. -->
+<dialog id="welcome" class="pin-again welcome" aria-labelledby="welcome-title">
+  <p id="welcome-title" class="pin-again-title">Welcome to Club Escapade!</p>
+</dialog>
+
 <script src="pinpad.js"></script>
 <script>
   // A new log-in gets a new random game order on the homepage (index.html).
@@ -86,8 +104,11 @@
   var current = "code";
   var busy = false;
   var firstPin = null; // the PIN typed the first time, waiting for the repeat
+  var again = document.getElementById("pin-again");
+  var pin2El = document.getElementById("pin2");
 
   pinEl.maxLength = PIN_LENGTH;
+  pin2El.maxLength = PIN_LENGTH;
 
   function post(path, body) {
     return fetch(path, {
@@ -117,6 +138,7 @@
     if (step === "code") codeEl.focus();
     if (step === "name") nameEl.focus();
     if (step === "pin") { firstPin = null; pinLabel.textContent = "Pick a " + PIN_LENGTH + "-digit PIN"; pad.clear(); pad.focus(); }
+    if (again.open) again.close();
   }
 
   function shake(form) {
@@ -166,24 +188,36 @@
       .then(function () { show("pin"); }, function () { nameEl.select(); });
   });
 
-  // Step 3: type the PIN, then type it again. The last digit moves on.
+  // Step 3: type the PIN, then type it again in the pop-up. The last digit
+  // moves on.
   var pad = PinPad({
     input: pinEl,
     keypad: document.getElementById("keypad"),
     length: PIN_LENGTH,
-    active: function () { return current === "pin"; },
+    active: function () { return current === "pin" && !again.open; },
     busy: function () { return busy; },
     onEnter: function () {
       msg.textContent = "Your PIN needs " + PIN_LENGTH + " digits.";
     },
     onComplete: function (pin) {
-      if (firstPin === null) {
-        firstPin = pin;
-        pinLabel.textContent = "Type it again";
-        msg.textContent = "";
-        pad.clear();
-        return;
-      }
+      firstPin = pin;
+      msg.textContent = "";
+      pad.clear();
+      pad2.clear();
+      again.showModal();
+      pad2.focus();
+    }
+  });
+
+  var pad2 = PinPad({
+    input: pin2El,
+    keypad: document.getElementById("keypad2"),
+    length: PIN_LENGTH,
+    active: function () { return again.open; },
+    busy: function () { return busy; },
+    onEnter: function () {},
+    onComplete: function (pin) {
+      again.close();
       if (pin !== firstPin) {
         shake(steps.pin);
         show("pin", "Those didn't match. Pick your PIN again.");
@@ -193,7 +227,12 @@
       run(steps.pin, post("/api/invite/join", {
         code: codeEl.value, screenName: nameEl.value, pin: pin
       })).then(function () {
-        location.replace("/");
+        msg.textContent = "";
+        var welcome = document.getElementById("welcome");
+        // The account is ready: nothing to cancel, so Esc doesn't close it.
+        welcome.addEventListener("cancel", function (e) { e.preventDefault(); });
+        welcome.showModal();
+        setTimeout(function () { location.replace("/"); }, 3000);
       }, function (err) {
         // Someone took the name meanwhile, or the code stopped working.
         if (/screen name/i.test(err.message)) show("name", err.message);
@@ -201,6 +240,12 @@
         else show("pin", err.message);
       });
     }
+  });
+
+  // Esc clears the digits (pinpad.js) rather than closing the pop-up.
+  again.addEventListener("cancel", function (e) { e.preventDefault(); });
+  document.getElementById("pin-again-restart").addEventListener("click", function () {
+    show("pin", "Pick your PIN again.");
   });
 
   document.querySelectorAll(".back-step").forEach(function (b) {
