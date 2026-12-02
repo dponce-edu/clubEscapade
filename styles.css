@@ -674,6 +674,16 @@ button:disabled { opacity: .5; cursor: progress; }
 .pin-login .hint { margin: 0; font-size: .9rem; }
 .pin-login .hint strong { color: var(--ink); }
 .pin-login > button { margin-top: .25rem; }
+/* Join page (join.html): brighter, bigger text than the log-in page, and a
+   big step title ("Join with your invite code.") at the top. The title bar
+   across the top stays as on other pages. */
+.join-page .wrap { font-size: 20px; }
+.join-page header p { color: var(--ink); }
+.join-page #step-title { font-size: 2.2rem; font-weight: 700; line-height: 1.25; }
+.join-page .muted, .join-page .pin-login .hint { color: var(--ink); }
+.join-page .pin-login { max-width: 22rem; }
+.join-page .pin-login label { font-size: 1.15em; }
+.join-page .pin-login .hint { font-size: .95em; }
 .comments .body { margin-top: .3rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .card .rating { color: var(--ink); font-size: .65rem; margin-top: 0; }

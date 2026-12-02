@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="join-page">
 
 <!-- Title bar across the top of every page: site name on the left;
      account.js adds the name / Log out box on the right. -->
@@ -88,7 +88,6 @@
   var firstPin = null; // the PIN typed the first time, waiting for the repeat
 
   pinEl.maxLength = PIN_LENGTH;
-  pinEl.placeholder = "•".repeat(PIN_LENGTH);
 
   function post(path, body) {
     return fetch(path, {
