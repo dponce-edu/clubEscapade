@@ -59,12 +59,14 @@
       b.dataset.stars = i;
       el.stars.appendChild(b);
     }
-    var text = r && r.count
-      ? "Average " + r.avg.toFixed(1) + " from " + r.count + " rating" + (r.count === 1 ? "" : "s") + "."
+    // Short, to fit the game window's bottom bar: "4.2 avg (12)".
+    el.summary.textContent = r && r.count
+      ? r.avg.toFixed(1) + " avg (" + r.count + ")"
+      : "No ratings yet";
+    el.summary.title = r && r.count
+      ? "Average " + r.avg.toFixed(1) + " from " + r.count + " rating" + (r.count === 1 ? "" : "s") +
+        (mine ? ". You gave it " + mine + "." : ".")
       : "No ratings yet.";
-    if (mine) text += " You gave it " + mine + ".";
-    else if (!state.user) text += " Log in to rate.";
-    el.summary.textContent = text;
   }
 
   el.stars.addEventListener("click", function (e) {
@@ -265,6 +267,8 @@
     renderComments();
     updateCount();
     section.hidden = false;
+    var bar = document.getElementById("rating-bar");
+    if (bar) bar.hidden = false;
   }, function () {
     // No API here (or unknown game): leave the section hidden.
   });

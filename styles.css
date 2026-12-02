@@ -155,8 +155,9 @@ a:focus-visible, button:focus-visible {
    once it loads. The window is as wide as the page allows, but never so tall
    that it runs off the bottom of the screen. The game area's height is the
    screen minus the title bar (--bar-h), the game page's top and bottom
-   padding (1.25rem + 1rem) and the window frame (46px: title bar 30, gap 4,
-   frame padding 8, game border 4); 12px is the frame's left and right
+   padding (1.25rem + 1rem) and the window frame (94px: title bar 44, gap 4,
+   bottom bar 30, gap 4, frame padding 8, game border 4); 12px is the
+   frame's left and right
    edges. Square and tall games are limited by height, so this matters
    most for them. */
 .bezel {
@@ -167,7 +168,7 @@ a:focus-visible, button:focus-visible {
   --w95-shadow: #808080;
   --w95-dark: #000000;
   margin-inline: auto;
-  width: max(320px, (100vh - var(--bar-h) - 2.25rem - 46px) * var(--ar-num) + 12px);
+  width: max(320px, (100vh - var(--bar-h) - 2.25rem - 94px) * var(--ar-num) + 12px);
   max-width: 100%;
   transition: width .2s ease;
 }
@@ -185,7 +186,7 @@ a:focus-visible, button:focus-visible {
     6px 6px 0 rgba(0, 0, 0, .5);
   font-family: "MS Sans Serif", "Microsoft Sans Serif", Tahoma, Geneva, Verdana, sans-serif;
 }
-.win95-titlebar {
+.win95-titlebar, .win95-statusbar {
   display: flex;
   align-items: center;
   gap: .5rem;
@@ -195,11 +196,16 @@ a:focus-visible, button:focus-visible {
   margin-bottom: 4px;
   min-height: 30px;
 }
+/* The title bar is bigger than the bottom bar: taller, a larger name and
+   larger buttons. */
+.win95-titlebar { min-height: 44px; padding: 4px 4px 4px 10px; }
+.win95-titlebar .win95-btn { width: 36px; height: 30px; }
+.win95-titlebar .win95-btn svg { width: 20px; height: 17px; }
 .win95-title {
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1.5rem;
   font-weight: 700;
   letter-spacing: .02em;
   line-height: 1.2;
@@ -244,6 +250,74 @@ a:focus-visible, button:focus-visible {
 .win95-btn[aria-pressed="true"] .icon-sound { display: none; }
 .win95-btn[aria-pressed="true"] .icon-muted { display: block; }
 
+/* Bottom bar: same look as the title bar. Rating stars on the left; volume
+   slider and mute on the right. */
+.win95-statusbar { margin: 4px 0 0; justify-content: space-between; }
+.win95-rating { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.win95-rating .stars { gap: 0; }
+.win95-rating .stars button {
+  color: rgba(255, 255, 255, .35);
+  font-size: 1.35rem;
+  padding: 0 .15rem;
+  text-shadow: none;
+}
+.win95-rating .stars button.on,
+.win95-rating .stars button:hover { color: #ffffff; }
+.win95-rating .stars button:focus-visible { outline: 1px dotted #ffffff; outline-offset: -2px; }
+.win95-rating-text { font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.win95-sound { display: flex; align-items: center; gap: .5rem; margin-left: auto; flex-shrink: 0; }
+/* Volume slider, Windows 95 style: a thin sunken groove and an upright
+   rectangular grey handle with the same raised edge as the buttons. The
+   rules are written once per browser engine (they can't be combined). */
+.win95-volume {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 7rem;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.win95-volume:focus-visible { outline: 1px dotted #ffffff; outline-offset: 2px; }
+.win95-volume::-webkit-slider-runnable-track {
+  height: 4px;
+  background: var(--w95-dark);
+  border-radius: 0;
+  box-shadow: 1px 1px 0 var(--w95-light), -1px -1px 0 var(--w95-shadow);
+}
+.win95-volume::-moz-range-track {
+  height: 4px;
+  background: var(--w95-dark);
+  border-radius: 0;
+  box-shadow: 1px 1px 0 var(--w95-light), -1px -1px 0 var(--w95-shadow);
+}
+.win95-volume::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 11px;
+  height: 20px;
+  margin-top: -8px; /* centre on the 4px track */
+  border: 0;
+  border-radius: 0;
+  background: var(--w95-face);
+  box-shadow:
+    inset -1px -1px 0 var(--w95-dark),
+    inset 1px 1px 0 var(--w95-light),
+    inset -2px -2px 0 var(--w95-shadow),
+    inset 2px 2px 0 #dfdfdf;
+}
+.win95-volume::-moz-range-thumb {
+  width: 11px;
+  height: 20px;
+  border: 0;
+  border-radius: 0;
+  background: var(--w95-face);
+  box-shadow:
+    inset -1px -1px 0 var(--w95-dark),
+    inset 1px 1px 0 var(--w95-light),
+    inset -2px -2px 0 var(--w95-shadow),
+    inset 2px 2px 0 #dfdfdf;
+}
+
 /* Hidden games: gold title bar, a gold ring and glow around the window, and a
    gold edge around the game. */
 .win95.hidden-game {
@@ -256,7 +330,8 @@ a:focus-visible, button:focus-visible {
     0 0 18px rgba(212, 175, 55, .45),
     6px 6px 0 rgba(0, 0, 0, .5);
 }
-.win95.hidden-game .win95-titlebar {
+.win95.hidden-game .win95-titlebar,
+.win95.hidden-game .win95-statusbar {
   background: linear-gradient(90deg, #5c4500, #a67c00 55%, var(--gold));
   text-shadow: 0 1px 0 rgba(0, 0, 0, .6);
 }
@@ -350,7 +425,7 @@ body.play { padding-bottom: 1rem; } /* game page: room for a bigger game */
   max-width: 640px;
 }
 .play-side .community { margin: 0; }
-/* Big green "Another Game?" button above the rating: back to the homepage. */
+/* Big green "Another Game?" button above the comments. */
 .another-game {
   display: block;
   margin-bottom: 1.5rem;
@@ -369,7 +444,7 @@ body.play { padding-bottom: 1rem; } /* game page: room for a bigger game */
 .play-side .community h2:first-child { margin-top: 0; }
 /* Wide screens: the page itself doesn't scroll. The right-hand column is
    at most the screen's height (below the title bar, inside the page's top
-   and bottom padding); "Another Game?" stays at its top and the rating and
+   and bottom padding); "Another Game?" stays at its top and the
    comments scroll under it. Narrow screens stack and scroll normally. */
 @media (min-width: 801px) {
   .play-side {

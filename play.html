@@ -20,22 +20,13 @@
        first claim on the width; comments take what's left. -->
   <div class="play-layout">
   <!-- The game sits in a Windows 95-style window. The title bar shows the
-       game's name; its buttons are mute and restart (full screen is there
-       but hidden). -->
+       game's name and a restart button (full screen is there but hidden).
+       The bar along the bottom has the rating stars on the left and the
+       volume slider and mute button on the right. -->
   <main class="bezel win95">
     <div class="win95-titlebar">
       <h1 id="title" class="win95-title">Flash Player</h1>
       <div class="win95-buttons">
-        <button id="mute" class="win95-btn" type="button" aria-pressed="false" title="Mute" aria-label="Mute">
-          <svg class="icon-sound" viewBox="0 0 12 10" aria-hidden="true">
-            <path d="M0 3h2l3-3v10L2 7H0z"/>
-            <path class="stroke" d="M7 3.5q1 1.5 0 3M9 2q2.2 3 0 6"/>
-          </svg>
-          <svg class="icon-muted" viewBox="0 0 12 10" aria-hidden="true">
-            <path d="M0 3h2l3-3v10L2 7H0z"/>
-            <path class="stroke" d="M7.5 2.5l4 5M11.5 2.5l-4 5"/>
-          </svg>
-        </button>
         <button id="reload" class="win95-btn" type="button" title="Restart" aria-label="Restart">
           <svg viewBox="0 0 10 10" aria-hidden="true">
             <path class="stroke" d="M8.2 3.2A3.6 3.6 0 1 0 8.6 6.5"/>
@@ -54,18 +45,35 @@
     <div id="stage">
       <div id="message">Loading player…</div>
     </div>
+    <div class="win95-statusbar">
+      <!-- Filled in by comments.js; stays hidden without the server. -->
+      <div id="rating-bar" class="win95-rating" hidden>
+        <div id="stars" class="stars" role="group" aria-label="Your rating"></div>
+        <span id="rating-summary" class="win95-rating-text"></span>
+      </div>
+      <div class="win95-sound">
+        <label for="volume" class="sr-only">Volume</label>
+        <input id="volume" class="win95-volume" type="range" min="0" max="100" step="5" value="100">
+        <button id="mute" class="win95-btn" type="button" aria-pressed="false" title="Mute" aria-label="Mute">
+          <svg class="icon-sound" viewBox="0 0 12 10" aria-hidden="true">
+            <path d="M0 3h2l3-3v10L2 7H0z"/>
+            <path class="stroke" d="M7 3.5q1 1.5 0 3M9 2q2.2 3 0 6"/>
+          </svg>
+          <svg class="icon-muted" viewBox="0 0 12 10" aria-hidden="true">
+            <path d="M0 3h2l3-3v10L2 7H0z"/>
+            <path class="stroke" d="M7.5 2.5l4 5M11.5 2.5l-4 5"/>
+          </svg>
+        </button>
+      </div>
+    </div>
   </main>
 
   <div class="play-side">
   <a id="another-game" class="another-game" href="index.html">Another Game?</a>
 
-  <!-- Ratings and comments. Filled in by comments.js; stays hidden when the
-       comments server isn't running (e.g. on GitHub Pages). -->
+  <!-- Comments. Filled in by comments.js; stays hidden when the comments
+       server isn't running (e.g. on GitHub Pages). -->
   <section id="community" class="community" hidden>
-    <h2>Rating</h2>
-    <div id="stars" class="stars" role="group" aria-label="Your rating"></div>
-    <p id="rating-summary" class="muted"></p>
-
     <h2>Comments</h2>
     <div id="account"></div>
     <form id="comment-form" class="comment-form" hidden>
@@ -484,19 +492,43 @@
   });
   window.addEventListener("pagehide", reportPlay);
 
-  // Mute: remembered across games and visits on this computer.
+  // Volume slider and mute (bottom bar): both remembered across games and
+  // visits on this computer. Moving the slider while muted unmutes.
   var muteBtn = document.getElementById("mute");
+  var volumeEl = document.getElementById("volume");
   var muted = false;
-  try { muted = localStorage.getItem("club-muted") === "1"; } catch (e) {}
+  var volume = 100;
+  try {
+    muted = localStorage.getItem("club-muted") === "1";
+    var savedVolume = Number(localStorage.getItem("club-volume"));
+    if (localStorage.getItem("club-volume") !== null && savedVolume >= 0 && savedVolume <= 100) {
+      volume = savedVolume;
+    }
+  } catch (e) {}
   function applyMute() {
     muteBtn.setAttribute("aria-pressed", muted ? "true" : "false");
     muteBtn.title = muted ? "Unmute" : "Mute";
     muteBtn.setAttribute("aria-label", muteBtn.title);
-    if (player && "volume" in player) player.volume = muted ? 0 : 1;
+    volumeEl.value = volume;
+    volumeEl.setAttribute("aria-valuetext", muted ? "Muted" : volume + "%");
+    volumeEl.title = "Volume: " + (muted ? "muted" : volume + "%");
+    if (player && "volume" in player) player.volume = muted ? 0 : volume / 100;
+  }
+  function saveSound() {
+    try {
+      localStorage.setItem("club-muted", muted ? "1" : "0");
+      localStorage.setItem("club-volume", String(volume));
+    } catch (e) {}
   }
   muteBtn.addEventListener("click", function () {
     muted = !muted;
-    try { localStorage.setItem("club-muted", muted ? "1" : "0"); } catch (e) {}
+    saveSound();
+    applyMute();
+  });
+  volumeEl.addEventListener("input", function () {
+    volume = Number(volumeEl.value);
+    if (volume > 0) muted = false;
+    saveSound();
     applyMute();
   });
   applyMute();
