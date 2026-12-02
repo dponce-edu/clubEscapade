@@ -93,12 +93,10 @@ a:focus-visible, button:focus-visible {
   margin: 0;
   padding: 0;
   display: grid;
-  /* 10 games per row, fewer on smaller screens. */
-  grid-template-columns: repeat(10, minmax(0, 1fr));
+  /* 6 games per row, 4 on small screens. */
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: .5rem;
 }
-@media (max-width: 900px) { .grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
-@media (max-width: 720px) { .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 /* Square cards: the name area fills whatever the rating line leaves. */
 .card {
@@ -117,18 +115,24 @@ a:focus-visible, button:focus-visible {
   flex: 1;
   min-height: 0;
   background: transparent; /* let the card's green outline show around it */
+  container-type: inline-size; /* the name below sizes itself to the card */
   display: flex;
   align-items: center;
   justify-content: center;
 }
+/* The game's name on its card, as big as fits: sized to the card's width so
+   the longest word in any title ("Rollercoaster", 13 letters) fits on one
+   line, and lines only break between words. If a longer word is ever added,
+   raise 8.5 (about 0.62 x its length) so it still fits whole. */
 .thumb .ph {
-  font-size: .65rem;
+  font-size: 1rem; /* browsers without container units */
+  font-size: min(1.6rem, calc((100cqi - .5rem) / 8.5));
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
   color: var(--ink);
   letter-spacing: .02em;
   text-align: center;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word; /* last resort only, for a word too long to fit */
   padding: .25rem;
   width: 100%;
   height: 100%;
