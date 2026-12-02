@@ -44,6 +44,10 @@
 
     <main class="admin">
       <p id="status" class="muted" role="status" aria-live="polite"></p>
+      <p id="names-locked" class="names-locked" hidden>Proper names are locked, so
+        students show by username. They lock on their own 2 hours after
+        unlocking, on <code>lock</code>, and when the server restarts. On the
+        server, run <code>unlock</code> to show them, then reload this page.</p>
 
       <section id="panel-reports" class="admin-panel">
         <h2>Reported comments</h2>
@@ -422,6 +426,7 @@
   function loadUsers() {
     return api("GET", "/api/admin/users").then(function (data) {
       students = data.users.filter(function (u) { return !u.admin; });
+      document.getElementById("names-locked").hidden = !data.namesLocked;
       fillProfessors();
       fillTimeoutStudents();
       fillPinStudents();

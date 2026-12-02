@@ -30,8 +30,15 @@ import sqlite3
 import sys
 import threading
 import time
+import base64
+import socket
 import unicodedata
 from urllib.parse import quote, unquote, urlsplit
+
+try:  # only needed once proper names are encrypted (set-name-passphrase)
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+except ImportError:
+    AESGCM = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DB = os.path.join(ROOT, "data", "club.db")
@@ -139,6 +146,13 @@ CREATE TABLE IF NOT EXISTS admin_log (
     admin    TEXT NOT NULL,   -- their name then, kept if the account goes
     action   TEXT NOT NULL
 );
+-- Settings for encrypting proper names (see "proper-name encryption").
+CREATE TABLE IF NOT EXISTS name_key (
+    id     INTEGER PRIMARY KEY CHECK (id = 1),
+    salt   TEXT NOT NULL,   -- hex, for turning the passphrase into the key
+    key_id TEXT NOT NULL,   -- short fingerprint of the key, to spot a stale one
+    check_value TEXT NOT NULL -- a known word, encrypted: proves a passphrase is right
+);
 CREATE TABLE IF NOT EXISTS reports (
     comment_id INTEGER NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -154,6 +168,9 @@ def connect():
     con = sqlite3.connect(CONFIG["db"], timeout=10)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
+    # Overwritten and deleted data is zeroed, not left in free pages, so old
+    # plain-text proper names don't linger in the file.
+    con.execute("PRAGMA secure_delete = ON")
     return con
 
 
@@ -274,7 +291,8 @@ def create_invite(con, username, proper_name, admin=False, grade=1, professor=""
     cur = con.execute(
         "INSERT INTO users (username, password, created, is_admin, invite_code, proper_name, "
         "grade_level, professor) VALUES (?, '', ?, ?, ?, ?, ?, ?)",
-        (username, int(time.time()), 1 if admin else 0, code, proper_name, grade, professor))
+        (username, int(time.time()), 1 if admin else 0, code, seal_name(con, proper_name),
+         grade, professor))
     return cur.lastrowid, code
 
 
@@ -284,8 +302,166 @@ def shown_name(row):
 
 
 def admin_name(row):
-    """How the admin tools refer to someone: their proper name if known."""
-    return row["proper_name"] or row["username"]
+    """How the admin tools refer to someone: their proper name if known (and
+    unlocked), otherwise their username."""
+    return proper_name_of(row) or row["username"]
+
+
+# ---------------------------------------------------------------- proper-name encryption
+# Proper names, and every line of the Admin log (which mentions them), are
+# stored encrypted with AES-GCM once an admin runs set-name-passphrase. The
+# key comes from a passphrase and only ever lives in memory: the database,
+# its backups and disk snapshots can't be read without the passphrase.
+#
+# After the server starts it's "locked": the site works as usual, but admins
+# see usernames in place of proper names until someone runs `unlock` on the
+# server (it talks to the running server through a socket next to the
+# database). It locks itself again UNLOCK_HOURS after that (or on `lock`),
+# so most of the time a break-in finds no key in memory. Command-line tools
+# that need names ask for the passphrase.
+# Lose the passphrase and the names are gone for good.
+#
+# Stored form: "enc1:KEYID:" + base64(12-byte nonce + ciphertext). Anything
+# else is plain text, from before encryption was turned on.
+
+NAME_KEY = {"aes": None, "id": None, "until": None}  # set by unlocking; until: relock time
+UNLOCK_HOURS = 2     # default for `unlock`
+MAX_UNLOCK_HOURS = 12
+NAME_KDF = {"n": 2 ** 15, "r": 8, "p": 1}
+NAME_CHECK = "club-escapade"
+NAME_PREFIX = "enc1:"
+
+
+class NamesLocked(Exception):
+    """Proper names are encrypted and this process doesn't have the key."""
+
+
+def name_key_row(con):
+    return con.execute("SELECT * FROM name_key WHERE id = 1").fetchone()
+
+
+def derive_name_key(passphrase, salt_hex):
+    raw = hashlib.scrypt(passphrase.encode(), salt=bytes.fromhex(salt_hex),
+                         n=NAME_KDF["n"], r=NAME_KDF["r"], p=NAME_KDF["p"],
+                         maxmem=64 * 1024 * 1024, dklen=32)
+    return raw, hashlib.sha256(b"key-id:" + raw).hexdigest()[:12]
+
+
+def _seal(aes, key_id, text):
+    nonce = secrets.token_bytes(12)
+    blob = nonce + aes.encrypt(nonce, text.encode(), key_id.encode())
+    return NAME_PREFIX + key_id + ":" + base64.b64encode(blob).decode()
+
+
+def _open(aes, key_id, value):
+    _, kid, b64 = value.split(":", 2)
+    if kid != key_id:
+        raise NamesLocked()
+    blob = base64.b64decode(b64)
+    return aes.decrypt(blob[:12], blob[12:], key_id.encode()).decode()
+
+
+def lock_names():
+    """Forget the key. (Python can't promise to wipe the bytes from memory,
+    but nothing refers to them any more.)"""
+    was = NAME_KEY["aes"] is not None
+    NAME_KEY.update(aes=None, id=None, until=None)
+    return was
+
+
+def relock_if_due():
+    """Lock again once the unlock time is up. True if this call locked."""
+    until = NAME_KEY["until"]
+    if until is not None and time.time() >= until:
+        lock_names()
+        print("Proper names locked again (unlock time is up).", flush=True)
+        return True
+    return False
+
+
+def try_name_passphrase(con, passphrase, hours=None):
+    """Unlock with this passphrase, for this many hours (None: until this
+    process ends, for command-line tools). False if it's wrong. Errors if
+    names aren't encrypted or the cryptography package is missing."""
+    row = name_key_row(con)
+    if row is None:
+        raise ValueError("Proper names aren't encrypted yet (see set-name-passphrase).")
+    need_crypto()
+    raw, key_id = derive_name_key(passphrase, row["salt"])
+    if key_id != row["key_id"]:
+        return False
+    aes = AESGCM(raw)
+    try:
+        if _open(aes, key_id, row["check_value"]) != NAME_CHECK:
+            return False
+    except Exception:
+        return False
+    NAME_KEY.update(aes=aes, id=key_id,
+                    until=time.time() + hours * 3600 if hours is not None else None)
+    return True
+
+
+def need_crypto():
+    if AESGCM is None:
+        sys.exit("Encrypting proper names needs the cryptography package: "
+                 "sudo apt install python3-cryptography")
+
+
+def cli_unlock(con):
+    """Command-line tools: ask for the passphrase once if names are encrypted."""
+    if NAME_KEY["aes"] or not CONFIG.get("cli") or name_key_row(con) is None:
+        return
+    for _ in range(3):
+        if try_name_passphrase(con, getpass.getpass("Proper-name passphrase: ")):
+            return
+        print("That passphrase isn't right.", file=sys.stderr)
+    sys.exit("Nothing changed.")
+
+
+def open_name(value):
+    """Plain text of a stored name or log line, or None if it's encrypted and
+    locked (or encrypted with a key that's since been changed)."""
+    if not value or not value.startswith(NAME_PREFIX):
+        return value
+    relock_if_due()
+    if not NAME_KEY["aes"] and CONFIG.get("cli"):
+        con = connect()
+        cli_unlock(con)
+        con.close()
+    if not NAME_KEY["aes"]:
+        return None
+    try:
+        return _open(NAME_KEY["aes"], NAME_KEY["id"], value)
+    except Exception:
+        return None
+
+
+def seal_name(con, text):
+    """What to store for a proper name or log line: encrypted if names are
+    encrypted (raises NamesLocked without the current key), else as is."""
+    if not text:
+        return text
+    row = name_key_row(con)
+    if row is None:
+        return text
+    relock_if_due()
+    if not NAME_KEY["aes"]:
+        cli_unlock(con)
+    if not NAME_KEY["aes"] or NAME_KEY["id"] != row["key_id"]:
+        raise NamesLocked()
+    return _seal(NAME_KEY["aes"], NAME_KEY["id"], text)
+
+
+def proper_name_of(row):
+    """Someone's proper name, '' if none, or None if it's locked."""
+    return open_name(row["proper_name"] or "")
+
+
+def names_locked(con):
+    """True if names are encrypted and this process can't read them."""
+    relock_if_due()
+    row = name_key_row(con)
+    return row is not None and NAME_KEY["id"] != row["key_id"]
 
 
 # Timeout lengths offered on the admin page, in minutes (up to a week).
@@ -545,8 +721,15 @@ def game_title(gid):
 
 def log_admin(con, admin, action):
     """One line in the Admin log for something an admin did on the admin page."""
+    # Encrypted if names are. While locked, admin_name() gives usernames, so
+    # the line holds no proper names and is kept as plain text.
+    who = admin_name(admin)
+    try:
+        who, action = seal_name(con, who), seal_name(con, action)
+    except NamesLocked:
+        pass
     con.execute("INSERT INTO admin_log (created, admin_id, admin, action) VALUES (?, ?, ?, ?)",
-                (int(time.time()), admin["id"], admin_name(admin), action))
+                (int(time.time()), admin["id"], who, action))
 
 
 def is_admin(user):
@@ -831,6 +1014,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.route(method, path)
         except ApiError as e:
             self.send_json(e.status, {"error": e.message})
+        except NamesLocked:
+            self.send_json(503, {"error": "Proper names are locked. Run unlock on the server "
+                                          "first."})
         except Exception:  # keep the server up; details go to the log
             self.log_error("error handling %s %s", method, path)
             import traceback
@@ -1258,16 +1444,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def api_admin_users(self, con):
         self.require_admin(con)
         now = time.time()
-        return 200, {"choices": TIMEOUT_CHOICES, "users": [{
+        rows = con.execute("SELECT * FROM users WHERE invite_code IS NULL").fetchall()
+        rows.sort(key=lambda u: admin_name(u).casefold())
+        return 200, {"choices": TIMEOUT_CHOICES, "namesLocked": names_locked(con), "users": [{
             "name": u["username"], "screenName": u["screen_name"],
-            "properName": u["proper_name"], "adminName": admin_name(u),
+            "properName": proper_name_of(u) or "", "adminName": admin_name(u),
             "admin": bool(u["is_admin"]), "banned": bool(u["banned"]),
             "hiddenGames": bool(u["hidden_games"]), "grade": u["grade_level"],
             "professor": u["professor"],
             "timeoutUntil": u["timeout_until"] if u["timeout_until"] > now else None,
             "until": until_text(u["timeout_until"]) if u["timeout_until"] > now else None,
-        } for u in con.execute("SELECT * FROM users WHERE invite_code IS NULL ORDER BY "
-                               "COALESCE(NULLIF(proper_name, ''), username) COLLATE NOCASE")]}
+        } for u in rows]}
 
     def api_admin_timeout(self, con):
         """Body: {"username": NAME, "minutes": N}. 0 minutes ends a timeout."""
@@ -1353,7 +1540,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.require_admin(con)
         rows = con.execute("SELECT created, admin, action FROM admin_log "
                            "ORDER BY id DESC LIMIT 300").fetchall()
-        return 200, {"log": [{"created": r["created"], "admin": r["admin"], "action": r["action"]}
+        locked = "(locked: run unlock on the server)"
+        return 200, {"log": [{"created": r["created"],
+                              "admin": open_name(r["admin"]) or "(locked)",
+                              "action": open_name(r["action"]) or locked}
                              for r in rows]}
 
     def api_admin_games(self, con):
@@ -1517,6 +1707,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         name = name.strip() if isinstance(name, str) else name
         problem = username_problem(con, name)
         need(problem is None, 400, problem)
+        need(not names_locked(con), 503, "Proper names are locked. Run unlock on the server first.")
         user_id, code = create_invite(con, name, proper)
         log_admin(con, admin, "Made an invite for %s (username %s)" % (proper, name))
         return 201, {"id": user_id, "username": name, "adminName": proper,
@@ -1688,11 +1879,117 @@ def find_user(con, name):
     return user
 
 
+def unlock_socket_path():
+    """Where the running server listens for `unlock`: next to the database,
+    so only the account that owns the database can reach it."""
+    return CONFIG["db"] + ".unlock"
+
+
+def in_db_folder(fn):
+    """Run fn(short socket name) from inside the database's folder. Socket
+    paths are limited to about 100 characters, so use the short name."""
+    path = unlock_socket_path()
+    here = os.getcwd()
+    os.chdir(os.path.dirname(path))
+    try:
+        return fn(os.path.basename(path))
+    finally:
+        os.chdir(here)
+
+
+def serve_unlock_socket():
+    """Background threads: `app.py unlock` and `app.py lock` talk to the
+    server here, one JSON line each way. Another thread relocks on time even
+    when nobody is using the site."""
+    path = unlock_socket_path()
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    old = os.umask(0o177)  # the socket is born owner-only (rw-------)
+    try:
+        in_db_folder(sock.bind)  # before any other threads start
+    finally:
+        os.umask(old)
+    sock.listen(2)
+
+    def loop():
+        while True:
+            conn, _ = sock.accept()
+            with conn:
+                try:
+                    conn.settimeout(10)
+                    data = b""
+                    while not data.endswith(b"\n") and len(data) < 4096:
+                        chunk = conn.recv(4096)
+                        if not chunk:
+                            break
+                        data += chunk
+                    conn.sendall(json.dumps(unlock_request(json.loads(data))).encode())
+                except Exception as e:  # keep listening
+                    try:
+                        conn.sendall(json.dumps({"error": "error: %s" % e}).encode())
+                    except OSError:
+                        pass
+
+    def relock_timer():
+        while True:
+            time.sleep(20)
+            relock_if_due()
+
+    threading.Thread(target=loop, daemon=True).start()
+    threading.Thread(target=relock_timer, daemon=True).start()
+
+
+def unlock_request(req):
+    """One request from `unlock` or `lock`: {"cmd": "unlock", "passphrase",
+    "hours"} or {"cmd": "lock"}."""
+    if req.get("cmd") == "lock":
+        was = lock_names()
+        if was:
+            print("Proper names locked (lock command).", flush=True)
+        return {"ok": True, "was": "unlocked" if was else "locked"}
+    if req.get("cmd") != "unlock":
+        return {"error": "Unknown request."}
+    hours = req.get("hours", UNLOCK_HOURS)
+    if not isinstance(hours, (int, float)) or not 0 < hours <= MAX_UNLOCK_HOURS:
+        return {"error": "Hours must be more than 0 and at most %d." % MAX_UNLOCK_HOURS}
+    con = connect()
+    try:
+        if not try_name_passphrase(con, str(req.get("passphrase", "")), hours):
+            return {"error": "That passphrase isn't right. Still locked.", "wrong": True}
+    except ValueError as e:
+        return {"error": str(e)}
+    finally:
+        con.close()
+    print("Proper names unlocked until %s." % until_text(NAME_KEY["until"]), flush=True)
+    return {"ok": True, "until": NAME_KEY["until"], "untilText": until_text(NAME_KEY["until"])}
+
+
 def cmd_serve(args):
     global DUMMY_HASH
     CONFIG["dev"] = args.dev
     init_db()
     DUMMY_HASH = hash_password(secrets.token_hex(8))
+    con = connect()
+    encrypted = name_key_row(con) is not None
+    if encrypted:
+        need_crypto()
+        # Typed in at a terminal (e.g. --dev): unlock right away. Under systemd
+        # there's no terminal: start locked, and run `unlock` afterwards.
+        if sys.stdin.isatty():
+            while True:
+                phrase = getpass.getpass("Proper-name passphrase (Enter to start locked): ")
+                if not phrase or try_name_passphrase(con, phrase, UNLOCK_HOURS):
+                    break
+                print("That passphrase isn't right.")
+    con.close()
+    if encrypted:
+        serve_unlock_socket()
+        print("Proper names are %s." % (
+            "unlocked until " + until_text(NAME_KEY["until"]) if NAME_KEY["aes"]
+            else "LOCKED: run `app.py unlock` to show them"), flush=True)
     server = http.server.ThreadingHTTPServer((args.host, args.port), Handler)
     server.daemon_threads = True
     mode = "site + API (dev mode, cookies over plain http)" if args.dev else "API only"
@@ -1749,8 +2046,8 @@ def cmd_add_user(args):
         sys.exit(professor_problem(professor))
     con.execute("INSERT INTO users (username, password, created, is_admin, proper_name, "
                 "grade_level, professor) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (name, hash_password(pin), int(time.time()), 1 if args.admin else 0, proper,
-                 args.grade, professor))
+                (name, hash_password(pin), int(time.time()), 1 if args.admin else 0,
+                 seal_name(con, proper), args.grade, professor))
     con.commit()
     kind = "Admin" if args.admin else "User"
     if args.choose:
@@ -1785,7 +2082,8 @@ def cmd_set_proper_name(args):
     problem = proper_name_problem(proper)
     if problem:
         sys.exit(problem)
-    con.execute("UPDATE users SET proper_name = ? WHERE id = ?", (proper, user["id"]))
+    con.execute("UPDATE users SET proper_name = ? WHERE id = ?",
+                (seal_name(con, proper), user["id"]))
     con.commit()
     print("%s's proper name is now %s." % (user["username"], proper))
 
@@ -1799,7 +2097,7 @@ def cmd_list_invites(args):
     for r in rows:
         print("%s  %s  %-20s %s%s%s" % (show_code(r["invite_code"]),
                                         time.strftime("%Y-%m-%d", time.localtime(r["created"])),
-                                        r["username"], r["proper_name"],
+                                        r["username"], proper_name_of(r),
                                         "  professor " + r["professor"] if r["professor"] else "",
                                         "  (admin)" if r["is_admin"] else ""))
 
@@ -1847,7 +2145,8 @@ def cmd_delete_user(args):
                               (uid,)).fetchone()[0])
               for table, n in (("comments", "comment"), ("ratings", "rating"),
                                ("saves", "save"), ("unlocks", "unlocked game"))]
-    who = user["username"] + (" (%s)" % user["proper_name"] if user["proper_name"] else "")
+    proper = proper_name_of(user)
+    who = user["username"] + (" (%s)" % proper if proper else "")
     print("This permanently deletes %s%s and their %s." % (
         "admin " if user["is_admin"] else "", who,
         ", ".join("%d %s%s" % (c, n, "" if c == 1 else "s") for n, c in counts)))
@@ -1994,6 +2293,96 @@ def cmd_set_professor(args):
         print("%s no longer has a professor." % user["username"])
 
 
+def ask_server(req):
+    """Send one request to the running server's unlock socket; its answer."""
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        in_db_folder(sock.connect)
+    except OSError:
+        sys.exit("Couldn't reach the server at %s. Is it running, and are you running this "
+                 "as the user it runs as (sudo -u clubescapade)?" % unlock_socket_path())
+    with sock:
+        sock.sendall(json.dumps(req).encode() + b"\n")
+        sock.settimeout(30)
+        data = b""
+        while True:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+    return json.loads(data or b"{}")
+
+
+def cmd_unlock(args):
+    """Send the passphrase to the running server, which keeps the key in
+    memory for --hours, then locks again."""
+    if not 0 < args.hours <= MAX_UNLOCK_HOURS:
+        sys.exit("--hours must be more than 0 and at most %d." % MAX_UNLOCK_HOURS)
+    phrase = getpass.getpass("Proper-name passphrase: ")
+    answer = ask_server({"cmd": "unlock", "passphrase": phrase, "hours": args.hours})
+    if answer.get("ok"):
+        print("Unlocked until %s. Run `lock` when you're done to lock sooner."
+              % answer["untilText"])
+    else:
+        sys.exit(answer.get("error", "No answer from the server."))
+
+
+def cmd_lock(args):
+    """Make the running server forget the key now."""
+    answer = ask_server({"cmd": "lock"})
+    if not answer.get("ok"):
+        sys.exit(answer.get("error", "No answer from the server."))
+    print("Locked." if answer.get("was") == "unlocked" else "It was already locked.")
+
+
+def cmd_set_name_passphrase(args):
+    """Turn on proper-name encryption, or change the passphrase. Encrypts (or
+    re-encrypts) every proper name and Admin log line."""
+    need_crypto()
+    init_db()
+    con = connect()
+    row = name_key_row(con)
+    if row is not None:
+        if not try_name_passphrase(con, getpass.getpass("Current passphrase: ")):
+            sys.exit("That passphrase isn't right. Nothing changed.")
+    else:
+        print("This encrypts every proper name and Admin log line. The passphrase is never\n"
+              "stored: if it's lost, the names can't be read again. Write it down somewhere\n"
+              "safe. You'll type it (with `unlock`) each time the server restarts.")
+    new = getpass.getpass("New passphrase (at least 12 characters): ")
+    if len(new) < 12:
+        sys.exit("Use at least 12 characters. Nothing changed.")
+    if getpass.getpass("Type it again: ") != new:
+        sys.exit("Those didn't match. Nothing changed.")
+    # Read everything as plain text with the current key (if any)...
+    users = [(u["id"], proper_name_of(u)) for u in
+             con.execute("SELECT id, proper_name FROM users").fetchall()]
+    log = [(r["id"], open_name(r["admin"]), open_name(r["action"])) for r in
+           con.execute("SELECT id, admin, action FROM admin_log").fetchall()]
+    if any(name is None for _, name in users) or \
+       any(a is None or b is None for _, a, b in log):
+        sys.exit("Some names couldn't be read with the current key. Nothing changed.")
+    # ...then write it all back with the new one, in one transaction.
+    salt = secrets.token_hex(16)
+    raw, key_id = derive_name_key(new, salt)
+    aes = AESGCM(raw)
+    seal = lambda text: _seal(aes, key_id, text) if text else text
+    with con:
+        con.execute("INSERT OR REPLACE INTO name_key (id, salt, key_id, check_value) "
+                    "VALUES (1, ?, ?, ?)", (salt, key_id, _seal(aes, key_id, NAME_CHECK)))
+        con.executemany("UPDATE users SET proper_name = ? WHERE id = ?",
+                        [(seal(name), uid) for uid, name in users])
+        con.executemany("UPDATE admin_log SET admin = ?, action = ? WHERE id = ?",
+                        [(seal(a), seal(b), lid) for lid, a, b in log])
+    # Old copies of pages can hold plain text: tidy them away.
+    con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    con.execute("VACUUM")
+    print("Encrypted %d proper names and %d Admin log lines." % (
+        sum(1 for _, n in users if n), len(log)))
+    print("Run `lock`, then `unlock` with the new passphrase (until then the server can't "
+          "save names).")
+
+
 def cmd_list_users(args):
     init_db()
     con = connect()
@@ -2002,8 +2391,8 @@ def cmd_list_users(args):
                                  ("hidden-games", u["hidden_games"])) if on]
         if u["screen_name"]:
             flags.insert(0, "shows as %s" % u["screen_name"])
-        if u["proper_name"]:
-            flags.insert(0, u["proper_name"])
+        if proper_name_of(u):
+            flags.insert(0, proper_name_of(u))
         if not u["is_admin"]:
             flags.append("grade %d" % u["grade_level"])
             if u["professor"]:
@@ -2091,14 +2480,28 @@ def main():
     sg = sub.add_parser("set-grade", help="set a student's grade level (1-5)")
     sg.add_argument("username")
     sg.add_argument("grade", type=int, choices=GRADES)
+    sub.add_parser("set-name-passphrase", help="encrypt proper names and the Admin log with "
+                   "a passphrase, or change it")
+    ul = sub.add_parser("unlock", help="give the running server the proper-name passphrase")
+    ul.add_argument("--hours", type=float, default=UNLOCK_HOURS,
+                    help="lock again after this long (default %d, at most %d)"
+                    % (UNLOCK_HOURS, MAX_UNLOCK_HOURS))
+    sub.add_parser("lock", help="make the running server forget the passphrase now")
     sf = sub.add_parser("set-professor", help="set a student's homeroom professor")
     sf.add_argument("username")
     sf.add_argument("professor", help='e.g. Torres; "" removes it')
 
     args = parser.parse_args()
     CONFIG["db"] = os.path.abspath(args.db)
+    CONFIG["cli"] = args.command != "serve"  # may ask for the passphrase
     if args.command == "serve":
         cmd_serve(args)
+    elif args.command == "set-name-passphrase":
+        cmd_set_name_passphrase(args)
+    elif args.command == "unlock":
+        cmd_unlock(args)
+    elif args.command == "lock":
+        cmd_lock(args)
     elif args.command == "make-admin":
         cmd_set_flag(args, "is_admin", 1, "%s is now an admin.")
     elif args.command == "remove-admin":

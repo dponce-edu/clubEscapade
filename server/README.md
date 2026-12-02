@@ -33,7 +33,7 @@ which git ignores.
 2. Install Python, Caddy and git:
    ```sh
    sudo apt update && sudo apt full-upgrade -y
-   sudo apt install -y python3 caddy git sqlite3
+   sudo apt install -y python3 python3-cryptography caddy git sqlite3
    ```
 
 3. Get the site and create the user the server runs as:
@@ -74,11 +74,104 @@ which git ignores.
    There's no sign-up on the site. Students join with an invite code you make
    (see **Accounts and invites** below).
 
+8. Encrypt proper names (recommended; see **Encrypted proper names** below):
+   ```sh
+   sudo -u clubescapade python3 /srv/club-escapade/site/server/app.py \
+     --db /var/lib/club-escapade/club.db set-name-passphrase
+   sudo systemctl restart club-escapade
+   sudo -u clubescapade python3 /srv/club-escapade/site/server/app.py \
+     --db /var/lib/club-escapade/club.db unlock
+   ```
+
 ### Keep the database on a USB drive (recommended)
 
 SD cards wear out under constant writes. Format a USB stick or SSD, mount it
 at `/var/lib/club-escapade` via `/etc/fstab` **before step 4**, then run
 `sudo chown clubescapade: /var/lib/club-escapade`.
+
+## Secure the server (Vultr)
+
+Most break-ins come through SSH or an open port, so close both down. Do this
+once, from your own computer and the server's console. Keep your current SSH
+session open until you've checked that a **new** one still gets in, and
+remember Vultr's web console (the server's page → **View Console**) works
+even if SSH doesn't.
+
+**1. Log in with a key, not a password.** On your computer (once):
+```sh
+ssh-keygen -t ed25519            # press Enter for the default file; set a passphrase
+ssh-copy-id you@SERVER_IP        # copies your public key to the server
+```
+If you log in as `root` today, first make your own account on the server
+and give it `sudo`, then copy your key to it:
+```sh
+adduser you && usermod -aG sudo you
+```
+Check `ssh you@SERVER_IP` works without asking for the server password
+before going on.
+
+**2. Turn off password and root log-ins.** On the server, create
+`/etc/ssh/sshd_config.d/00-hardening.conf` with `sudo nano`. The `00-`
+matters: SSH uses the first value it reads for each setting, and Vultr's
+Ubuntu images include `50-cloud-init.conf`, which turns passwords back on:
+```
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+PubkeyAuthentication yes
+MaxAuthTries 3
+AllowUsers you
+```
+Then check it and apply it. The last command should print
+`passwordauthentication no` and `permitrootlogin no`:
+```sh
+sudo sshd -t && sudo systemctl reload ssh
+sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '
+```
+Open a new terminal and make sure `ssh you@SERVER_IP` still works.
+
+**3. Firewall: only the web is open to everyone.** In the Vultr dashboard,
+**Network → Firewall → Add Firewall Group**, add these rules for both IPv4
+and IPv6, then link the group to the server (**Linked Instances**):
+
+| Protocol | Port | Source |
+|---|---|---|
+| TCP | 80 | Anywhere (Caddy needs it for certificates and redirects) |
+| TCP | 443 | Anywhere |
+| TCP | 22 | **My IP** only (your home or school address) |
+
+Then add the same rules on the server itself, as a second layer that still
+holds if the Vultr group is ever unlinked (replace `YOUR_IP`):
+```sh
+sudo apt install -y ufw
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw allow from YOUR_IP to any port 22 proto tcp
+sudo ufw enable
+```
+If your IP changes (home internet often does), SSH stops answering. Fix it
+from the Vultr console: `sudo ufw allow from NEW_IP to any port 22 proto tcp`,
+then update the Vultr group. Working from several places? Leave port 22 open
+to everyone instead; step 2 already makes password guessing useless.
+
+**4. Install security updates automatically:**
+```sh
+sudo apt install -y unattended-upgrades
+sudo dpkg-reconfigure -plow unattended-upgrades    # answer Yes
+```
+It doesn't reboot by itself (and a reboot would lock proper names anyway).
+When `ssh` tells you a restart is required, reboot at a quiet time, then
+`unlock` when you next need names.
+
+**5. Look at who's been logging in** now and then:
+```sh
+last -n 20                                   # recent log-ins
+sudo journalctl -u ssh --since "1 week ago" | grep -i accepted
+```
+A log-in you don't recognise: change your passphrase with
+`set-name-passphrase`, rebuild the server, and tell families.
 
 ## Day to day
 
@@ -88,6 +181,9 @@ Run these with `sudo -u clubescapade python3 /srv/club-escapade/site/server/app.
 |---|---|
 | `invite USERNAME "Proper Name"` | Makes a student account and prints its invite code (see below). Add `--admin` for an admin |
 | `list-invites` | Shows invite codes nobody has used yet |
+| `unlock` | Gives the running server the proper-name passphrase, so admins see proper names. Locks again by itself after 2 hours; `--hours N` for up to 12. Needed after every restart once names are encrypted (see below) |
+| `lock` | Makes the running server forget the passphrase right away. Run it when you're done with admin work |
+| `set-name-passphrase` | Encrypts proper names and the Admin log with a passphrase, or changes the passphrase. Restart and `unlock` afterwards |
 | `set-proper-name USERNAME "Proper Name"` | Records or fixes someone's proper name |
 | `add-user NAME` | Makes a ready-to-use account with a random 6-digit PIN, skipping the invite. Add `--proper-name "..."`, `--choose` to type the PIN, `--admin` for an admin |
 | `list-users` | Shows every account with its proper name and screen name |
@@ -150,6 +246,38 @@ comment, ban its author, or `clear-reports` if it's fine.
 ```sh
 cd /srv/club-escapade/site && sudo git pull && sudo systemctl restart club-escapade
 ```
+Then run `unlock` (see **Encrypted proper names**).
+
+**Encrypted proper names.** After `set-name-passphrase`, every proper name
+and every Admin log line is stored encrypted (AES-GCM, needs
+`python3-cryptography`). The key is made from your passphrase and only ever
+lives in the server's memory, so the database file, its backups and the
+server's disk snapshots don't reveal anyone's name. Usernames, screen names,
+grades, professors, comments and saves are **not** encrypted.
+
+- **Names are locked most of the time.** The server starts locked, and
+  locks itself again 2 hours after each `unlock` (or right away with
+  `lock`). While locked, the site works as usual for students, but the admin
+  page shows usernames in place of proper names, with a gold notice, and you
+  can't make invites there. When you need names, run `unlock` (with the
+  `sudo -u clubescapade ...` prefix above), type the passphrase, and reload
+  the admin page; run `lock` when you're done. `unlock --hours 4` keeps them
+  unlocked longer, up to 12 hours.
+- **Why it locks itself:** while unlocked, the key is in the server's
+  memory, and someone who broke into the server could read it. Locked, a
+  break-in finds no key. Keep unlocked time short. (An admin page left open
+  keeps showing the names it already loaded until you reload it.)
+- **Command-line tools** that show or set proper names (`invite`,
+  `list-users`, `list-invites`, `set-proper-name`, `add-user --proper-name`,
+  `delete-user`) ask for the passphrase.
+- **Lose the passphrase and the names are gone.** Nothing can recover them.
+  Keep it somewhere safe that isn't the server.
+- Change it any time with `set-name-passphrase` (asks for the current one),
+  then `lock` and `unlock` with the new one. A server still holding the old
+  key refuses to save names until then.
+- It protects copies of the data, and a server broken into while locked. It
+  can't protect a server broken into while unlocked, so also lock down how
+  people get in (see **Secure the server** below).
 
 **Copy the games.** The `games/` folder isn't in git, so send it from your
 computer whenever you add or change games. Run this in the repo folder on your
@@ -176,7 +304,8 @@ GitHub Pages there's no server, and `games/` isn't in git, so they never appear.
 ```
 0 4 * * * sqlite3 /var/lib/club-escapade/club.db ".backup /mnt/backup/club-$(date +\%F).db"
 ```
-Keep the backups on a different drive than the database.
+Keep the backups on a different drive than the database. With encrypted
+proper names, backups need the same passphrase to read them.
 
 **Logs:** `journalctl -u club-escapade -f`
 

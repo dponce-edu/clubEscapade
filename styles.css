@@ -601,6 +601,7 @@ button:disabled { opacity: .5; cursor: progress; }
 }
 .admin { min-width: 0; }
 .admin #status:empty { display: none; }
+.names-locked { margin: 0 0 1rem; padding: .6rem .8rem; border: 2px solid var(--gold); color: var(--gold-bright); }
 .admin-panel h2:first-child { margin-top: 0; }
 .admin .timeout-form { justify-content: flex-start; }
 .admin-sidebar .side-group { margin-top: 1rem; }
