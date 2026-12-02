@@ -348,12 +348,18 @@
     }).catch(function () { return []; });
   }
 
+  // Games this student can already play without unlocking (unlocked with
+  // Play, or mature ones their grade opens), for "Another Game?". null: not
+  // known (no server, or an admin, who has everything).
+  var alreadyOpen = null;
+
   function unlockedHere(gameId) {
     return fetch("/api/unlocks", { credentials: "same-origin" }).then(function (res) {
       var type = res.headers.get("Content-Type") || "";
       return res.ok && type.indexOf("application/json") !== -1 ? res.json() : null;
     }).then(function (data) {
       if (!data || data.all) return true;
+      alreadyOpen = (data.unlocked || []).concat(data.open || []);
       var blocked = data.blocked || [];
       window.GAMES = (window.GAMES || []).filter(function (g) { return blocked.indexOf(g.id) === -1; });
       if (blocked.indexOf(gameId) !== -1) return "blocked";
@@ -364,11 +370,21 @@
 
   var id = new URLSearchParams(location.search).get("game");
 
-  // "Another Game?" jumps to a random game other than this one, from every
-  // game this person can see (locked ones too: playing one unlocks it).
+  // "Another Game?" jumps to a random game other than this one. While any
+  // regular (not hidden) game is still locked for this student, it always
+  // picks one of those, so every press unlocks something new. Once they're
+  // all unlocked, it picks from every game they can see, hidden ones too.
   // With no other game to pick, it stays a plain link to the homepage.
-  document.getElementById("another-game").addEventListener("click", function (e) {
+  function anotherGamePool() {
     var others = (window.GAMES || []).filter(function (g) { return g.id !== id; });
+    if (!alreadyOpen) return others;
+    var locked = others.filter(function (g) {
+      return !/^games\/hidden\//.test(g.file || "") && alreadyOpen.indexOf(g.id) === -1;
+    });
+    return locked.length ? locked : others;
+  }
+  document.getElementById("another-game").addEventListener("click", function (e) {
+    var others = anotherGamePool();
     if (!others.length) return;
     e.preventDefault();
     var pick = others[Math.floor(Math.random() * others.length)];

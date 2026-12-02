@@ -142,8 +142,9 @@
 
   // unlocked: the set of game ids this person has unlocked, or null for all
   // (admins, or no server, e.g. GitHub Pages). Standard (non-admin) accounts
-  // get their per-log-in random order (orderKey); admins and the no-server
-  // copy keep the games.js order. Games unlocked since the last
+  // get their per-log-in random order (orderKey) until they've unlocked every
+  // regular game; after that (orderKey null), admins and the no-server copy
+  // all keep the games.js order. Games unlocked since the last
   // visit get a reveal animation; "seen" remembers which were already shown.
   function render(unlocked, seenKey, orderKey) {
     var seen = {};
@@ -206,7 +207,11 @@
       var set = {};
       data.unlocked.concat(data.open || []).forEach(function (id) { set[id] = true; });
       allHidden = data.allHidden !== false;
-      draw(set, "ce-unlocks-seen:" + data.user, "ce-game-order:" + data.user);
+      // Once every regular (not hidden) game is unlocked, the shuffling stops
+      // and games keep the games.js order, like admins see it. A game added
+      // later starts it again until that one's unlocked too.
+      var allRegularOpen = games.every(function (g) { return isHidden(g) || set[g.id]; });
+      draw(set, "ce-unlocks-seen:" + data.user, allRegularOpen ? null : "ce-game-order:" + data.user);
     })
     .catch(function () { withoutMature(); draw(null); });
 
