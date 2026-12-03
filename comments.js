@@ -100,6 +100,15 @@
       // Log out lives in the top-right corner (account.js).
       var p = document.createElement("p");
       p.className = "muted";
+      if (state.user.canComment === false) {
+        // Below the commenting grade (server/app.py COMMENT_MIN_GRADE):
+        // they can read and report, but there's no form.
+        p.textContent = "Commenting opens up in grade " + state.user.commentGrade +
+          ". You can still read the comments.";
+        el.account.append(p);
+        el.form.hidden = true;
+        return;
+      }
       p.append("Commenting as ");
       var b = document.createElement("strong");
       b.textContent = state.user.name;

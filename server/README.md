@@ -94,7 +94,7 @@ Run these with `sudo -u clubescapade python3 /srv/club-escapade/site/server/app.
 | `make-admin NAME` / `remove-admin NAME` | Admins can delete anyone's comment |
 | *(admin page)* **Game settings** | Change any game's maturity level, or disable a game for every standard student. Saved in the database, so no file edits; it overrides `mature:` in `games.js` |
 | `rename-game OLD_ID NEW_ID` | After renaming a game's `id` (and its `.swf` to match) in `games.js`, moves its comments, ratings, unlocks, play time, settings and saved progress to the new id. Run it after the new files are on the server. Add `--old-file`/`--new-file` if the `.swf` names don't follow `games/ID.swf` |
-| `set-grade NAME N` | Sets a student's grade level, 1–5 (new accounts start at 1; `invite` and `add-user` also take `--grade N`). Mature games need at least their grade; see `mature` at the top of `games.js`. Also on the admin page |
+| `set-grade NAME N` | Sets a student's grade level, 1–5 (new accounts start at 1; `invite` and `add-user` also take `--grade N`). Mature games need at least their grade; see `mature` at the top of `games.js`. Posting comments needs grade 3 or up (`COMMENT_MIN_GRADE` in `server/app.py`); younger students can still read and report them. Also on the admin page |
 | `set-professor NAME "Professor"` | Sets a student's homeroom professor, e.g. `Torres` (`""` removes it; `invite` and `add-user` also take `--professor NAME`). The admin page can narrow its student lists by professor. Spell it the same way each time, since `torres` and `Torres` count as two professors (`list-users` shows them) |
 | `allow-hidden NAME` / `disallow-hidden NAME` | Lets them see the hidden games (also a checkbox on the admin page). Admins always can |
 | `timeout NAME MINUTES` / `end-timeout NAME` | Logs them out and keeps them off the site for that long (up to 10080, a week) |
@@ -237,7 +237,7 @@ Clean up older comments with
 | PINs | Exactly 6 digits, stored as scrypt hashes. To change the length, edit `PIN_LENGTH` in both `server/app.py` and `login.html` |
 | Sessions | 30 days, in an HttpOnly cookie |
 | Wrong PINs | 5 per 15 minutes per username, then that name is locked for the rest of the 15 minutes. 100 per 15 minutes per IP address, set high because a school usually shares one |
-| Comments | 1,000 characters; 3 per 10 minutes and 50 a day per student (admins aren't limited). The 10-minute limit counts deleted comments too, and holds across server restarts. Change it with `COMMENTS_PER_WINDOW` and `COMMENT_WINDOW` in `server/app.py` |
+| Comments | Grade 3 and up only (admins always); 1,000 characters; 3 per 10 minutes and 50 a day per student (admins aren't limited). The 10-minute limit counts deleted comments too, and holds across server restarts. Change it with `COMMENTS_PER_WINDOW` and `COMMENT_WINDOW` in `server/app.py` |
 | Rating changes | 30 a minute per user |
 | Game saves | 512 KB per save, 10 MB per user in all |
 

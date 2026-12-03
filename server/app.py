@@ -47,6 +47,8 @@ MAX_COMMENT = 1000
 # included, so restarting the server or deleting a comment doesn't free a
 # slot. Admins aren't limited.
 COMMENTS_PER_WINDOW = 3
+# Students below this grade can read and report comments but not post them.
+COMMENT_MIN_GRADE = 3
 COMMENT_WINDOW = 10 * 60
 # Flash game saves (see saves.js). A typical save is a few KB.
 MAX_SAVES_BODY = 2 * 1024 * 1024        # one upload
@@ -626,6 +628,10 @@ def is_admin(user):
 def playable(user, info):
     """May this user see and play this (listed) game? Admins: always."""
     return is_admin(user) or (not info["disabled"] and grade_allows(user, info["mature"]))
+
+
+def may_comment(user):
+    return bool(user and (user["is_admin"] or user["grade_level"] >= COMMENT_MIN_GRADE))
 
 
 def grade_allows(user, level):
@@ -1303,6 +1309,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def api_add_comment(self, con, game):
         user = self.require_user(con, "Log in to comment.")
         self.check_game(game, user)
+        need(may_comment(user), 403,
+             "Commenting opens up in grade %d. You can still read comments." % COMMENT_MIN_GRADE)
         data = self.json_body()
         body = data.get("body")
         need(isinstance(body, str), 400, "Write a comment first.")
@@ -1903,6 +1911,7 @@ def public_user(row):
     if row is None:
         return None
     return {"name": shown_name(row), "username": row["username"], "admin": bool(row["is_admin"]),
+            "canComment": may_comment(row), "commentGrade": COMMENT_MIN_GRADE,
             "nameChangeAfter": name_change_after(row)}
 
 
