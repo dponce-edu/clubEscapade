@@ -720,6 +720,8 @@ dialog.settings { font-size: 20px; width: min(92vw, 24rem); }
 .settings-msg { margin-top: .75rem !important; min-height: 1.2em; font-size: .9em; color: #ff6666; }
 .settings-msg.good { color: var(--ink); }
 .settings-msg:empty { margin-top: 0 !important; min-height: 0; }
+/* "Still there?" before the idle log-out (account.js). */
+.idle-warning .idle-text { margin-bottom: 1rem !important; }
 
 .comments {
   list-style: none;
@@ -952,6 +954,19 @@ dialog.welcome .pin-again-title { margin-bottom: .75rem; }
 .about p { margin: 0 0 1rem; line-height: 1.7; }
 .about .signoff { margin-top: 2rem; text-align: right; color: var(--muted); }
 .about .back-home { display: inline-block; margin-top: 2rem; }
+/* Privacy link: bottom-left corner of the window, on the log-in page and
+   the homepage only. */
+.privacy-link {
+  position: fixed;
+  left: 1rem;
+  bottom: .75rem;
+  z-index: 20;
+  padding: .2rem .5rem;
+  background: rgba(0, 0, 0, .85);
+  color: var(--muted);
+  font-size: .9rem;
+}
+.privacy-link:hover { color: var(--ink); }
 /* Privacy page (privacy.html): bulleted lists in the same style as the paragraphs. */
 .about ul { margin: 0 0 1rem; padding-left: 1.4rem; line-height: 1.7; }
 .about li + li { margin-top: .35rem; }

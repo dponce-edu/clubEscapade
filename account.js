@@ -9,8 +9,14 @@
 // else. It closes a running game first (Ruffle writes its saves as it shuts
 // down), uploads and clears this person's game saves (saves.js), then ends the
 // session and goes to the log-in page.
+//
+// Idle log-out: after 10 minutes with no mouse, keyboard or touch (in any of
+// this person's tabs, games included), a "Still there?" box warns for the last
+// minute, then they're logged out the normal way. The server enforces it too
+// (IDLE_SECONDS in server/app.py), so a computer that was shut or asleep
+// comes back logged out.
 (function () {
-  function logout() {
+  function logout(where) {
     var game = document.querySelector("ruffle-player");
     if (game) game.remove();
     var saves = window.cloudSaves ? window.cloudSaves.logout() : Promise.resolve();
@@ -22,10 +28,10 @@
         body: "{}"
       });
     }).catch(function () {}).then(function () {
-      location.href = "login.html";
+      location.href = where || "login.html";
     });
   }
-  window.siteLogout = logout;
+  window.siteLogout = function () { return logout(); };
 
   // Logged out from elsewhere: a timeout, a ban, "Log out a class", a PIN
   // reset, or Log out in another tab. The server already ended the session,
@@ -57,6 +63,88 @@
     setInterval(checkSession, CHECK_EVERY);
     // Coming back to a tab that sat in the background: check right away.
     document.addEventListener("visibilitychange", checkSession);
+  }
+
+  // ---- idle log-out
+
+  var IDLE = 600;            // seconds; the server sends its own value in /api/me
+  var WARN = 60;             // seconds of warning before logging out
+  var BEAT_EVERY = 60000;    // tell the server about activity at most this often
+  var LAST_KEY = "ce-last-activity"; // shared by this person's tabs
+  var lastLocal = Date.now();
+  var lastBeat = 0;
+  var idleDone = false;
+  var warning = null;
+
+  function beat() {
+    lastBeat = Date.now();
+    fetch("/api/activity", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    }).catch(function () {});
+  }
+
+  function activity() {
+    if (idleDone) return;
+    lastLocal = Date.now();
+    try { localStorage.setItem(LAST_KEY, String(lastLocal)); } catch (e) {}
+    if (warning) { warning.close(); }
+    if (lastLocal - lastBeat > BEAT_EVERY) beat();
+  }
+
+  // The latest activity in any of this person's tabs.
+  function lastActivity() {
+    var shared = 0;
+    try { shared = Number(localStorage.getItem(LAST_KEY)) || 0; } catch (e) {}
+    return Math.max(lastLocal, shared);
+  }
+
+  function showWarning(secondsLeft) {
+    if (!warning) {
+      warning = document.createElement("dialog");
+      warning.className = "settings idle-warning";
+      var title = document.createElement("p");
+      title.className = "settings-title";
+      title.textContent = "Still there?";
+      var text = document.createElement("p");
+      text.className = "idle-text";
+      var stay = document.createElement("button");
+      stay.type = "button";
+      stay.textContent = "I'm still here";
+      stay.addEventListener("click", activity);
+      warning.append(title, text, stay);
+      warning.addEventListener("close", function () { warning.remove(); warning = null; });
+      document.body.append(warning);
+      warning.showModal();
+      stay.focus();
+    }
+    warning.querySelector(".idle-text").textContent =
+      "Nothing has happened for a while, so you'll be logged out in " +
+      secondsLeft + " second" + (secondsLeft === 1 ? "" : "s") + ".";
+  }
+
+  function checkIdle() {
+    if (idleDone) return;
+    var idle = (Date.now() - lastActivity()) / 1000;
+    if (idle >= IDLE) {
+      idleDone = true;
+      if (warning) warning.close();
+      logout("login.html?idle=1&next=" + encodeURIComponent(location.pathname + location.search));
+    } else if (idle >= IDLE - WARN) {
+      showWarning(Math.ceil(IDLE - idle));
+    }
+  }
+
+  function watchIdle(seconds) {
+    if (seconds > WARN) IDLE = seconds;
+    ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "scroll"].forEach(function (type) {
+      document.addEventListener(type, activity, { capture: true, passive: true });
+    });
+    activity(); // opening a page counts
+    setInterval(checkIdle, 1000);
+    document.addEventListener("visibilitychange", checkIdle);
   }
 
   function show(user) {
@@ -281,6 +369,6 @@
     var type = res.headers.get("Content-Type") || "";
     return res.ok && type.indexOf("application/json") !== -1 ? res.json() : null;
   }).then(function (data) {
-    if (data && data.user) { show(data.user); watchSession(); }
+    if (data && data.user) { show(data.user); watchSession(); watchIdle(data.idleSeconds); }
   }).catch(function () {});
 })();

@@ -43,6 +43,13 @@ DEFAULT_DB = os.path.join(ROOT, "data", "club.db")
 
 COOKIE = "ce_session"
 SESSION_SECONDS = 30 * 24 * 3600
+# Logged out after this long without using the page (account.js warns a
+# minute before and logs out cleanly). The server allows IDLE_GRACE more, so
+# the page's own log-out (which uploads game saves first) normally wins, and
+# a computer that was shut or asleep comes back logged out. Keep in step
+# with the numbers account.js gets from /api/me.
+IDLE_SECONDS = 5 * 60
+IDLE_GRACE = 60
 MAX_BODY = 4096
 MAX_COMMENT = 1000
 # Each student can post at most COMMENTS_PER_WINDOW comments in any
@@ -98,10 +105,14 @@ CREATE TABLE IF NOT EXISTS users (
     all_unlocked INTEGER NOT NULL DEFAULT 0,        -- 1 once they've unlocked every regular game
     name_changed INTEGER NOT NULL DEFAULT 0         -- when they last changed their screen name in Settings
 );
+-- last_active: when the person last used the page (mouse, keys, touch),
+-- reported by account.js through /api/activity. A session idle for longer
+-- than IDLE_SECONDS (+ IDLE_GRACE) no longer counts as logged in.
 CREATE TABLE IF NOT EXISTS sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires    INTEGER NOT NULL
+    token_hash  TEXT PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires     INTEGER NOT NULL,
+    last_active INTEGER NOT NULL DEFAULT 0
 );
 -- A comment with any reports is hidden from everyone but its author and
 -- admins until an admin reviews it. Dismissing the reports sets reviewed,
@@ -233,6 +244,9 @@ def init_db():
         con.execute("ALTER TABLE users ADD COLUMN all_unlocked INTEGER NOT NULL DEFAULT 0")
     if "name_changed" not in columns:
         con.execute("ALTER TABLE users ADD COLUMN name_changed INTEGER NOT NULL DEFAULT 0")
+    if "last_active" not in [r["name"] for r in con.execute("PRAGMA table_info(sessions)")]:
+        con.execute("ALTER TABLE sessions ADD COLUMN last_active INTEGER NOT NULL DEFAULT 0")
+        con.execute("UPDATE sessions SET last_active = ?", (int(time.time()),))
     if "reviewed" not in [r["name"] for r in con.execute("PRAGMA table_info(comments)")]:
         con.execute("ALTER TABLE comments ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0")
     con.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_by_invite ON users(invite_code)")
@@ -1020,6 +1034,7 @@ ROUTES = [
     ("GET", r"/api/auth-check", "auth_check"),
     ("POST", r"/api/login", "login"),
     ("POST", r"/api/logout", "logout"),
+    ("POST", r"/api/activity", "activity"),
     ("POST", r"/api/me/screen-name", "my_screen_name"),
     ("POST", r"/api/me/pin", "my_pin"),
     ("GET", r"/api/ratings", "all_ratings"),
@@ -1270,8 +1285,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return con.execute(
             "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
             "WHERE s.token_hash = ? AND s.expires > ? AND u.banned = 0 "
-            "AND u.timeout_until <= ?",
-            (token_hash(token), int(time.time()), int(time.time()))).fetchone()
+            "AND u.timeout_until <= ? AND s.last_active > ?",
+            (token_hash(token), int(time.time()), int(time.time()),
+             int(time.time()) - IDLE_SECONDS - IDLE_GRACE)).fetchone()
 
     def require_user(self, con, message):
         user = self.current_user(con)
@@ -1287,8 +1303,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         now = int(time.time())
         con.execute("DELETE FROM sessions WHERE expires <= ?", (now,))
         token = secrets.token_urlsafe(32)
-        con.execute("INSERT INTO sessions (token_hash, user_id, expires) VALUES (?, ?, ?)",
-                    (token_hash(token), user_id, now + SESSION_SECONDS))
+        con.execute("INSERT INTO sessions (token_hash, user_id, expires, last_active) "
+                    "VALUES (?, ?, ?, ?)", (token_hash(token), user_id, now + SESSION_SECONDS, now))
         self.set_cookie(token, SESSION_SECONDS)
 
     def set_cookie(self, value, max_age):
@@ -1327,7 +1343,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     # -- API: accounts
 
     def api_me(self, con):
-        return 200, {"user": public_user(self.current_user(con))}
+        return 200, {"user": public_user(self.current_user(con)), "idleSeconds": IDLE_SECONDS}
+
+    def api_activity(self, con):
+        """The person used the page (account.js, at most about once a minute).
+        Only this keeps a session from going idle; /api/me checks don't."""
+        self.require_user(con, "Log in first.")
+        con.execute("UPDATE sessions SET last_active = ? WHERE token_hash = ?",
+                    (int(time.time()), token_hash(self.session_token())))
+        return 200, {"ok": True}
 
     def api_auth_check(self, con):
         """Caddy asks this before serving any page or file (forward_auth).
@@ -2150,8 +2174,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # every 10 seconds (comments.js). Leave the ordinary answers out of
         # the log, or they'd drown everything else.
         path = self.path.split("?", 1)[0]
-        if str(code) == "200" and self.command == "GET" and (
-                path == "/api/me" or re.fullmatch(r"/api/games/" + GAME_ID, path)):
+        if str(code) == "200" and ((self.command == "GET" and (
+                path == "/api/me" or re.fullmatch(r"/api/games/" + GAME_ID, path)))
+                or (self.command == "POST" and path == "/api/activity")):
             return
         super().log_request(code, size)
 

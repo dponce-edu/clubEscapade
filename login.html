@@ -31,11 +31,13 @@
              autocomplete="current-password">
       <div id="keypad"></div>
 
-      <p class="muted auth-note">New here? <a href="join.html">Use your invite code</a>.
-      · <a href="privacy.html">Privacy</a></p>
+      <p class="muted auth-note">New here? <a href="join.html">Use your invite code</a>.</p>
     </form>
     <p id="msg" class="muted" role="status" aria-live="polite"></p>
   </main>
+  <!-- Privacy link, fixed to the bottom-left corner of the window. Only on the
+       log-in page and the homepage. -->
+  <a class="privacy-link" href="privacy.html">Privacy</a>
 </div>
 
 <script src="pinpad.js"></script>
@@ -57,6 +59,10 @@
   // Sent here because their session ended (account.js): say so.
   if (new URLSearchParams(location.search).get("ended")) {
     msg.textContent = "You were logged out. Log in again to keep playing.";
+  }
+  // Logged out for not using the site for 10 minutes (account.js).
+  if (new URLSearchParams(location.search).get("idle")) {
+    msg.textContent = "You were logged out because nothing happened for 10 minutes. Log in again to keep playing.";
   }
 
   pinEl.maxLength = PIN_LENGTH;

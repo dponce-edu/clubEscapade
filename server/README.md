@@ -244,7 +244,7 @@ Clean up older comments with
 |---|---|
 | Usernames | 3–20 letters, numbers, `-` or `_`, case-insensitive |
 | PINs | Exactly 6 digits, stored as scrypt hashes. To change the length, edit `PIN_LENGTH` in both `server/app.py` and `login.html` |
-| Sessions | 30 days, in an HttpOnly cookie |
+| Sessions | 30 days, in an HttpOnly cookie, but logged out after 10 minutes without using the site (mouse, keys or touch, games included). A "Still there?" box warns for the last minute; the server enforces it too, so a computer left asleep or closed comes back logged out. Change `IDLE_SECONDS` in `server/app.py` |
 | Wrong PINs | 5 per 15 minutes per username, then that name is locked for the rest of the 15 minutes. 100 per 15 minutes per IP address, set high because a school usually shares one |
 | Comments | Grade 3 and up only (admins always); 1,000 characters; 3 per 10 minutes and 50 a day per student (admins aren't limited). The 10-minute limit counts deleted comments too, and holds across server restarts. Change it with `COMMENTS_PER_WINDOW` and `COMMENT_WINDOW` in `server/app.py` |
 | Rating changes | 30 a minute per user |
