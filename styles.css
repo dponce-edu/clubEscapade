@@ -520,6 +520,59 @@ body.play { padding-bottom: 1rem; } /* game page: room for a bigger game */
   .play-side { width: 100%; min-width: 0; margin-top: 1rem; }
 }
 
+/* Comment rules (play.html, comments.js): while someone writes a comment,
+   a box floats to the left of the comments column, over the game window.
+   It doesn't take clicks, so the game underneath still works. */
+.play-side { position: relative; }
+.comment-rules {
+  position: absolute;
+  right: calc(100% + 1.5rem);
+  width: min(24rem, 60vw); /* comments.js widens it to fill the room on the left */
+  z-index: 50;
+  pointer-events: none;
+  padding: 1rem 1.25rem;
+  background: rgba(0, 0, 0, .94);
+  border: 2px solid var(--ink);
+  box-shadow: 0 0 18px rgba(0, 255, 0, .45), 6px 6px 0 rgba(0, 0, 0, .6);
+  color: var(--ink);
+  text-align: left;
+  line-height: 1.4;
+  animation: rules-in .15s ease-out;
+}
+/* A little pointer on its right edge, toward the comment box. */
+.comment-rules::after {
+  content: "";
+  position: absolute;
+  top: 1.25rem;
+  right: -11px;
+  border: 10px solid transparent;
+  border-right: 0;
+  border-left-color: var(--ink);
+}
+.comment-rules p { margin: 0; }
+.comment-rules-title { font-weight: 700; font-size: 1.1em; }
+.comment-rules ol { margin: .5rem 0; padding-left: 1.5rem; }
+.comment-rules li + li { margin-top: .35rem; }
+.comment-rules strong { color: #ffffff; }
+.comment-rules-end { font-weight: 700; margin-top: .25rem !important; }
+.comment-rules .shout { font-weight: 900; }
+@keyframes rules-in {
+  from { opacity: 0; transform: translateX(8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .comment-rules { animation: none; }
+}
+/* Narrow screens (game above, comments below): in the page, above the form. */
+@media (max-width: 800px) {
+  .comment-rules {
+    position: static;
+    width: auto !important; /* not comments.js's wide-screen width */
+    margin-bottom: 1rem;
+    pointer-events: auto;
+  }
+  .comment-rules::after { display: none; }
+}
+
 /* ---------- Ratings, comments and log-in (comments.js) ---------- */
 .community {
   max-width: 640px;

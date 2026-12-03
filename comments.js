@@ -249,6 +249,34 @@
     }, 4000);
   }
 
+  // ---- comment rules: shown while the comment form has focus
+
+  var rules = document.getElementById("comment-rules");
+  var side = rules && rules.parentElement;
+  var RULES_GAP = 24;  // px between the box and the comments column (1.5rem in styles.css)
+  var RULES_EDGE = 16; // px from the window's left edge
+  function placeRules() {
+    // Wide screens: line its top up with the comment box, and fill all the
+    // room from the window's left edge to the comments column. (Narrow
+    // screens ignore both; the box sits in the page above the form.)
+    var sideBox = side.getBoundingClientRect();
+    var top = el.body.getBoundingClientRect().top - sideBox.top;
+    rules.style.top = Math.max(0, top) + "px";
+    rules.style.width = Math.max(240, sideBox.left - RULES_GAP - RULES_EDGE) + "px";
+  }
+  if (rules) {
+    el.form.addEventListener("focusin", function () {
+      rules.hidden = false;
+      placeRules();
+    });
+    el.form.addEventListener("focusout", function (e) {
+      if (!el.form.contains(e.relatedTarget)) rules.hidden = true;
+    });
+    // The comments scroll under it: keep it beside the box.
+    section.addEventListener("scroll", function () { if (!rules.hidden) placeRules(); });
+    window.addEventListener("resize", function () { if (!rules.hidden) placeRules(); });
+  }
+
   function updateCount() {
     el.count.textContent = el.body.value.length + " / 1000";
   }

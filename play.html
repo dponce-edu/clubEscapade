@@ -71,6 +71,26 @@
   <div class="play-side">
   <a id="another-game" class="another-game" href="index.html">Another Game?</a>
 
+  <!-- Comment rules: floats to the left of the comments, over the game
+       window, while someone is writing a comment (comments.js). Narrow
+       screens: just above the comment box. -->
+  <aside id="comment-rules" class="comment-rules" hidden>
+    <p class="comment-rules-title">Hey y’all! Mr. Diego here! Comments should be:</p>
+    <ol>
+      <li><strong>Civil</strong> — we can <em>respectfully</em> disagree on how fun a game is.
+        This isn’t the place for a discussion— keep that off the internet.</li>
+      <li><strong>Short</strong> — save all your typing for your essays. Save all your
+        messaging for other apps. And save me the trouble of having to read such poor,
+        poor grammar!</li>
+      <li><strong>Sweet</strong> — keep it positive. Hating a game means you rate it one star,
+        it doesn’t mean you make fun of the people who like it. Let people like things!
+        LET PEOPLE LIKE THINGS! <strong class="shout">LET PEOPLE LIKE THINGS!</strong>
+        <span role="img" aria-label="angry face">😠</span></li>
+    </ol>
+    <p>In short:</p>
+    <p class="comment-rules-end">Be kind, be quick, and be positive!</p>
+  </aside>
+
   <!-- Comments. Filled in by comments.js; stays hidden when the comments
        server isn't running (e.g. on GitHub Pages). -->
   <section id="community" class="community" hidden>
@@ -78,7 +98,8 @@
     <div id="account"></div>
     <form id="comment-form" class="comment-form" hidden>
       <label for="comment-body" class="sr-only">Your comment</label>
-      <textarea id="comment-body" rows="3" maxlength="1000" placeholder="Say something…" required></textarea>
+      <textarea id="comment-body" rows="3" maxlength="1000" placeholder="Say something…" required
+                aria-describedby="comment-rules"></textarea>
       <div class="controls">
         <span id="comment-count" class="muted">0 / 1000</span>
         <button type="submit">Post</button>
