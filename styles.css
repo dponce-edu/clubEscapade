@@ -18,6 +18,58 @@
 * { box-sizing: border-box; border-radius: 0; }
 /* "hidden" always hides, even on things a rule below gives display: grid/flex. */
 [hidden] { display: none !important; }
+
+/* ---------- Scrollbars, everywhere: Windows 95 style, tinted dark green ---------- */
+/* Arrow buttons and a slider with raised edges on a checkered track, like
+   Windows 95 but in the site's greens. Chrome, Edge and Safari draw all of
+   it; Firefox only takes the two colours (bottom). Chrome ignores the
+   ::-webkit-scrollbar rules on anything that sets scrollbar-color, so don't
+   set scrollbar-color anywhere else. The arrows' colour is the %2300ff00 in
+   each image. */
+:root {
+  --sb-face: #0a4f0a;      /* buttons and slider */
+  --sb-light: #3fa83f;     /* outer top-left edge */
+  --sb-hilite: #1f7a1f;    /* inner top-left edge */
+  --sb-shadow: #052e05;    /* inner bottom-right edge */
+  --sb-dark: #000000;      /* outer bottom-right edge */
+  --sb-track: #021f02;     /* track, checkered with --sb-face */
+}
+::-webkit-scrollbar { width: 16px; height: 16px; }
+::-webkit-scrollbar-track {
+  background-color: var(--sb-track);
+  background-image: conic-gradient(var(--sb-face) 25%, transparent 0 50%, var(--sb-face) 0 75%, transparent 0);
+  background-size: 2px 2px;
+}
+::-webkit-scrollbar-thumb,
+::-webkit-scrollbar-button {
+  background-color: var(--sb-face);
+  box-shadow: inset -1px -1px 0 var(--sb-dark), inset 1px 1px 0 var(--sb-hilite),
+              inset -2px -2px 0 var(--sb-shadow), inset 2px 2px 0 var(--sb-light);
+}
+::-webkit-scrollbar-thumb { min-height: 16px; min-width: 16px; }
+::-webkit-scrollbar-button:single-button {
+  display: block;
+  width: 16px;
+  height: 16px;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+::-webkit-scrollbar-button:vertical:decrement { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges' fill='%2300ff00'%3E%3Cpath d='M7 6h1v1H7zM6 7h3v1H6zM5 8h5v1H5zM4 9h7v1H4z'/%3E%3C/svg%3E"); }
+::-webkit-scrollbar-button:vertical:increment { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges' fill='%2300ff00'%3E%3Cpath d='M4 6h7v1H4zM5 7h5v1H5zM6 8h3v1H6zM7 9h1v1H7z'/%3E%3C/svg%3E"); }
+::-webkit-scrollbar-button:horizontal:decrement { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges' fill='%2300ff00'%3E%3Cpath d='M6 7h1v1H6zM7 6h1v3H7zM8 5h1v5H8zM9 4h1v7H9z'/%3E%3C/svg%3E"); }
+::-webkit-scrollbar-button:horizontal:increment { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges' fill='%2300ff00'%3E%3Cpath d='M6 4h1v7H6zM7 5h1v5H7zM8 6h1v3H8zM9 7h1v1H9z'/%3E%3C/svg%3E"); }
+/* Pressed arrow: flat sunken edge, arrow nudged down-right a pixel. */
+::-webkit-scrollbar-button:active {
+  box-shadow: inset 0 0 0 1px var(--sb-shadow);
+  background-position: calc(50% + 1px) calc(50% + 1px);
+}
+/* One arrow at each end, not a pair. */
+::-webkit-scrollbar-button:start:increment,
+::-webkit-scrollbar-button:end:decrement { display: none; }
+::-webkit-scrollbar-corner { background: var(--sb-face); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-color: var(--sb-light) var(--sb-track); }
+}
 html, body { margin: 0; }
 
 /* Tiled star image drifting diagonally (down and to the right) behind the page.
@@ -459,7 +511,6 @@ body.play { padding-bottom: 1rem; } /* game page: room for a bigger game */
     overflow-y: auto;
     overscroll-behavior: contain; /* reaching the end doesn't scroll the page */
     padding-right: .5rem;         /* room for the scrollbar */
-    scrollbar-color: var(--bezel) transparent;
   }
 }
 
@@ -648,6 +699,11 @@ dialog.settings { font-size: 20px; width: min(92vw, 24rem); }
 .admin-sidebar {
   position: sticky;
   top: calc(var(--bar-h) + 1.25rem);
+  /* Taller than the window (short screens, big admin text): scroll the
+     sidebar by itself instead of cutting off its bottom items. */
+  max-height: calc(100vh - var(--bar-h) - 2.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: .5rem;
@@ -684,7 +740,7 @@ dialog.settings { font-size: 20px; width: min(92vw, 24rem); }
 }
 @media (max-width: 760px) {
   .admin-layout { grid-template-columns: 1fr; gap: 1rem; }
-  .admin-sidebar { position: static; }
+  .admin-sidebar { position: static; max-height: none; overflow: visible; }
 }
 .admin { min-width: 0; }
 .admin #status:empty { display: none; }
