@@ -100,8 +100,8 @@ Run these with `sudo -u clubescapade python3 /srv/club-escapade/site/server/app.
 | `timeout NAME MINUTES` / `end-timeout NAME` | Logs them out and keeps them off the site for that long (up to 10080, a week) |
 | `ban NAME` / `unban NAME` | Banning logs them out and hides their comments and ratings |
 | `list-comments` | Shows the 20 newest comments with their IDs and report counts. Add `--reported`, `--game ID`, `--user NAME` or `-n 50` to narrow or widen it |
-| `delete-comment ID` | Deletes one comment |
-| `delete-user NAME` | Deletes the account for good, with its comments, ratings, saves, unlocks and play time, and logs them out. Asks you to type the username to confirm (`--yes` skips that). To keep someone off the site without losing anything, use `ban` instead |
+| `delete-comment ID` | Deletes one comment (admins can still see it under Recent comments) |
+| `delete-user NAME` | Deletes the account for good, with its ratings, saves, unlocks and play time, and logs them out. Its comments come off the site but stay under Recent comments for admins. Asks you to type the username to confirm (`--yes` skips that). To keep someone off the site without losing anything, use `ban` instead |
 | `reset-pin NAME` | Gives them a new random PIN and logs them out everywhere. Add `--choose` to type one yourself |
 | *(admin page)* **Reset a student's PIN** / **Change my PIN** | The same reset for students (random, or one you type), shown once on screen and never logged. Admins change their own PIN there too, after typing their current one; that logs them out on other computers |
 | `clear-reports ID` | Keeps a reported comment and drops its reports |
@@ -135,7 +135,13 @@ nobody used.
 **Admin tools page:** admins land on it after logging in, and there's an
 "Admin tools" link on the homepage (`admin.html`). It lists reported
 comments, most-reported first, with buttons to delete one, dismiss its
-reports, or time out its author. You can invite students and see the invites
+reports, or time out its author. "Recent comments" shows the 100 newest
+comments on the site (with the same delete and time-out buttons), and its
+"Download the full comment log" button saves every comment still on the
+site as a CSV file for Excel or Google Sheets. Deleted comments are kept
+for admins: whoever deletes one (its author, an admin, `delete-comment`, or
+`delete-user` along with the account), it stays in that list and the file,
+marked with when and how it was deleted. Students never see them again. You can invite students and see the invites
 nobody has used yet ("New code" replaces a lost one, and "Delete" removes the
 account). There's a form to time out any student for 15 minutes, 1 hour,
 1 day or 1 week, and a list of current timeouts with "End now". A timed-out student is logged out at

@@ -796,6 +796,19 @@ dialog.settings { font-size: 20px; width: min(92vw, 24rem); }
 .admin h2 { font-size: 1.2rem; margin: 0 0 .5rem; }
 .admin h3 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
 .admin .comments { margin-top: .5rem; }
+.admin a.download {
+  display: inline-block;
+  padding: .5rem .9rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+  text-decoration: none;
+  text-shadow: none;
+}
+.admin a.download:hover { box-shadow: 0 0 10px var(--ink); }
+.admin .comments li.deleted { border-style: dashed; }
+.admin .comments li.deleted .body { color: var(--muted); }
+.admin .deleted-tag { color: #ff6666; font-weight: 600; }
 .timeout-form {
   display: flex;
   flex-wrap: wrap;

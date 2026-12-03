@@ -16,11 +16,13 @@ to this server on 127.0.0.1:8080. See server/README.md.
 """
 
 import argparse
+import csv
 import getpass
 import hashlib
 import hmac
 import http.cookies
 import http.server
+import io
 import json
 import os
 import posixpath
@@ -142,6 +144,24 @@ CREATE TABLE IF NOT EXISTS admin_log (
     admin_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     admin    TEXT NOT NULL,   -- their name then, kept if the account goes
     action   TEXT NOT NULL
+);
+-- Comments that were deleted, kept for admins (Recent comments and its
+-- download). Copied here by delete_comments just before the real delete.
+-- The author's names are as they were then, so the record outlives a
+-- deleted account.
+CREATE TABLE IF NOT EXISTS deleted_comments (
+    id          INTEGER PRIMARY KEY,
+    comment_id  INTEGER NOT NULL,   -- its id while it was up
+    game        TEXT NOT NULL,
+    user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    username    TEXT NOT NULL,
+    screen_name TEXT,
+    proper_name TEXT NOT NULL DEFAULT '',
+    body        TEXT NOT NULL,
+    created     INTEGER NOT NULL,   -- when it was posted
+    reports     INTEGER NOT NULL DEFAULT 0,
+    deleted     INTEGER NOT NULL,
+    deleted_how TEXT NOT NULL       -- e.g. "by the author", "by Ms Torres"
 );
 CREATE TABLE IF NOT EXISTS reports (
     comment_id INTEGER NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
@@ -561,6 +581,21 @@ def game_title(gid):
     return games[gid]["title"] if gid in games else gid
 
 
+def delete_comments(con, where, params, how):
+    """Delete the comments matching `where` (SQL on comments c), keeping a
+    copy of each in deleted_comments. how: e.g. "by the author". Returns how
+    many were deleted."""
+    con.execute(
+        "INSERT INTO deleted_comments (comment_id, game, user_id, username, screen_name, "
+        "proper_name, body, created, reports, deleted, deleted_how) "
+        "SELECT c.id, c.game, c.user_id, u.username, u.screen_name, u.proper_name, c.body, "
+        "c.created, (SELECT COUNT(*) FROM reports r WHERE r.comment_id = c.id), ?, ? "
+        "FROM comments c JOIN users u ON u.id = c.user_id WHERE " + where,
+        (int(time.time()), how) + tuple(params))
+    return con.execute("DELETE FROM comments WHERE id IN (SELECT c.id FROM comments c WHERE "
+                       + where + ")", tuple(params)).rowcount
+
+
 def log_admin(con, admin, action):
     """One line in the Admin log for something an admin did on the admin page."""
     con.execute("INSERT INTO admin_log (created, admin_id, admin, action) VALUES (?, ?, ?, ?)",
@@ -719,6 +754,15 @@ _last_play = {}  # user id -> time of the last credited report
 _last_play_lock = threading.Lock()
 
 
+class Download:
+    """An API answer that's a file to save (e.g. a CSV) instead of JSON."""
+
+    def __init__(self, filename, content_type, data):
+        self.filename = filename
+        self.content_type = content_type
+        self.data = data
+
+
 class ApiError(Exception):
     def __init__(self, status, message):
         super().__init__(message)
@@ -754,6 +798,8 @@ ROUTES = [
     ("POST", r"/api/saves", "update_saves"),
     # Admin tools page (admin.html). Every one checks the user is an admin.
     ("GET", r"/api/admin/reports", "admin_reports"),
+    ("GET", r"/api/admin/comments", "admin_comments"),
+    ("GET", r"/api/admin/comments\.csv", "admin_comments_csv"),
     ("POST", r"/api/admin/comments/(\d+)/clear-reports", "admin_clear_reports"),
     ("GET", r"/api/admin/users", "admin_users"),
     ("POST", r"/api/admin/timeout", "admin_timeout"),
@@ -916,7 +962,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     con.commit()
                 finally:
                     con.close()
-                self.send_json(status, body)
+                if isinstance(body, Download):
+                    self.send_download(status, body)
+                else:
+                    self.send_json(status, body)
                 return
         raise ApiError(405 if path_known else 404,
                        "Method not allowed." if path_known else "Not found.")
@@ -1019,6 +1068,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
+
+    def send_download(self, status, file):
+        self.send_response(status)
+        self.send_header("Content-Type", file.content_type)
+        self.send_header("Content-Length", str(len(file.data)))
+        self.send_header("Content-Disposition", 'attachment; filename="%s"' % file.filename)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for name, value in getattr(self, "extra_headers", ()):
+            self.send_header(name, value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(file.data)
 
     # -- API: accounts
 
@@ -1279,7 +1341,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             body = info["body"] if len(info["body"]) <= 80 else info["body"][:77] + "..."
             log_admin(con, user, 'Deleted %s\'s comment on %s: "%s"'
                       % (admin_name(info), game_title(info["game"]), body))
-        con.execute("DELETE FROM comments WHERE id = ?", (int(comment_id),))
+        how = "by the author" if row["user_id"] == user["id"] else "by " + admin_name(user)
+        delete_comments(con, "c.id = ?", (int(comment_id),), how)
         return 200, {"deleted": int(comment_id)}
 
     def api_report_comment(self, con, comment_id):
@@ -1313,6 +1376,56 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             "banned": bool(r["banned"]),
             "timeoutUntil": r["timeout_until"] if r["timeout_until"] > now else None,
         } for r in rows]}
+
+    # Every comment, up or deleted, with its author and report count, for
+    # the admin page. Deleted ones come from deleted_comments.
+    ADMIN_COMMENTS_SQL = (
+        "SELECT c.id AS id, c.game AS game, c.body AS body, c.created AS created, u.username, u.screen_name, u.proper_name, "
+        "u.banned, u.timeout_until, "
+        "(SELECT COUNT(*) FROM reports r WHERE r.comment_id = c.id) AS reports, "
+        "NULL AS deleted, NULL AS deleted_how "
+        "FROM comments c JOIN users u ON u.id = c.user_id "
+        "UNION ALL "
+        "SELECT d.comment_id, d.game, d.body, d.created, d.username, d.screen_name, "
+        "COALESCE(NULLIF(u.proper_name, ''), d.proper_name), "
+        "COALESCE(u.banned, 0), COALESCE(u.timeout_until, 0), d.reports, d.deleted, d.deleted_how "
+        "FROM deleted_comments d LEFT JOIN users u ON u.id = d.user_id "
+        "ORDER BY created DESC, id DESC")
+
+    def api_admin_comments(self, con):
+        """Recent comments: the 100 newest on the whole site, deleted or not."""
+        self.require_admin(con)
+        rows = con.execute(self.ADMIN_COMMENTS_SQL + " LIMIT 100").fetchall()
+        now = time.time()
+        return 200, {"comments": [{
+            "id": r["id"], "game": r["game"], "user": shown_name(r), "username": r["username"],
+            "adminName": admin_name(r), "body": r["body"], "created": r["created"],
+            "reports": r["reports"], "banned": bool(r["banned"]),
+            "timeoutUntil": r["timeout_until"] if r["timeout_until"] > now else None,
+            "deleted": r["deleted"], "deletedHow": r["deleted_how"],
+        } for r in rows]}
+
+    def api_admin_comments_csv(self, con):
+        """Every comment ever posted, newest first, as a CSV file. Deleted
+        ones say when and by whom."""
+        self.require_admin(con)
+        games = dict(_games_in(PUBLIC_LIST))
+        games.update(_games_in(HIDDEN_LIST))
+        out = io.StringIO()
+        out.write("\ufeff")  # so Excel reads accents and emoji as UTF-8
+        w = csv.writer(out)
+        w.writerow(["Comment ID", "Posted", "Game", "Game ID", "Proper name", "Screen name",
+                    "Username", "Comment", "Reports", "Deleted", "Deleted how"])
+        for r in con.execute(self.ADMIN_COMMENTS_SQL):
+            w.writerow([r["id"],
+                        time.strftime("%Y-%m-%d %H:%M", time.localtime(r["created"])),
+                        spreadsheet_safe(games[r["game"]]["title"] if r["game"] in games else r["game"]),
+                        r["game"], spreadsheet_safe(r["proper_name"]), spreadsheet_safe(shown_name(r)),
+                        spreadsheet_safe(r["username"]), spreadsheet_safe(r["body"]), r["reports"],
+                        time.strftime("%Y-%m-%d %H:%M", time.localtime(r["deleted"]))
+                        if r["deleted"] else "", r["deleted_how"] or ""])
+        name = "club-escapade-comments-%s.csv" % time.strftime("%Y-%m-%d")
+        return 200, Download(name, "text/csv; charset=utf-8", out.getvalue().encode("utf-8"))
 
     def api_admin_clear_reports(self, con, comment_id):
         admin = self.require_admin(con)
@@ -1727,6 +1840,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         sys.stderr.write("%s %s\n" % (self.client_ip(), fmt % args))
 
 
+def spreadsheet_safe(text):
+    """Text for a CSV cell. A leading = + - @ would make Excel or Sheets run
+    it as a formula, so those get a ' in front (which hides the ')."""
+    text = str(text or "")
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
 def token_hash(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -1921,9 +2041,9 @@ def cmd_clear_saves(args):
 
 
 def cmd_delete_user(args):
-    """Delete an account for good. The schema's ON DELETE CASCADE removes
-    their sessions, comments (and reports on them), ratings, saves, unlocks
-    and play time. The admin log keeps its text, just not the link."""
+    """Delete an account for good. Their comments move to the deleted-comments
+    record admins can still see; the schema's ON DELETE CASCADE removes
+    their sessions, ratings, saves, unlocks and play time. The admin log keeps its text, just not the link."""
     init_db()
     con = connect()
     user = find_user(con, args.username)
@@ -1936,6 +2056,7 @@ def cmd_delete_user(args):
     print("This permanently deletes %s%s and their %s." % (
         "admin " if user["is_admin"] else "", who,
         ", ".join("%d %s%s" % (c, n, "" if c == 1 else "s") for n, c in counts)))
+    print("(Their comments stay in the deleted-comments record on the admin page.)")
     if not args.yes:
         try:
             answer = input("Type the username to confirm: ")
@@ -1943,6 +2064,8 @@ def cmd_delete_user(args):
             answer = ""
         if answer.strip().lower() != user["username"].lower():
             sys.exit("Nothing deleted.")
+    # Their comments go into the deleted-comments record (admin page) first.
+    delete_comments(con, "c.user_id = ?", (uid,), "with the author's account")
     con.execute("DELETE FROM users WHERE id = ?", (uid,))
     con.commit()
     print("Deleted %s. They've been logged out everywhere." % user["username"])
@@ -1951,9 +2074,9 @@ def cmd_delete_user(args):
 def cmd_delete_comment(args):
     init_db()
     con = connect()
-    cur = con.execute("DELETE FROM comments WHERE id = ?", (args.id,))
+    count = delete_comments(con, "c.id = ?", (args.id,), "on the server (delete-comment)")
     con.commit()
-    print("Deleted comment %d." % args.id if cur.rowcount else "No comment %d." % args.id)
+    print("Deleted comment %d." % args.id if count else "No comment %d." % args.id)
 
 
 def cmd_list_comments(args):

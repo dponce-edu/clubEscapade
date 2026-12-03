@@ -18,7 +18,7 @@
 <!-- Admin tools. Anyone logged in can load this page, but every request it
      makes is refused by the server unless the account is an admin.
      Sidebar on the left picks which tool shows on the right (#reports,
-     #timeouts, #pins, #logout-class, #invites, #games, #log, #playtime, #mypin in the address, so a refresh stays put).
+     #recent, #timeouts, #pins, #logout-class, #invites, #games, #log, #playtime, #mypin in the address, so a refresh stays put).
      Pending invites can be viewed here, but making, replacing and deleting
      them, hidden-games access, grade levels and per-student unlocks aren't
      on this page for now; the server and command line still have them all
@@ -30,6 +30,7 @@
       <h2 id="sidebar-title">Student Actions</h2>
       <a class="side-item" href="#reports" data-panel="reports">Reported comments
         <span id="report-count" class="side-count" hidden></span></a>
+      <a class="side-item" href="#recent" data-panel="recent">Recent comments</a>
       <a class="side-item" href="#timeouts" data-panel="timeouts">Timeout a student</a>
       <a class="side-item" href="#pins" data-panel="pins">Reset a student's PIN</a>
       <a class="side-item" href="#logout-class" data-panel="logout-class">Log out a class</a>
@@ -49,6 +50,16 @@
       <section id="panel-reports" class="admin-panel">
         <h2>Reported comments</h2>
         <ul id="reports" class="comments"></ul>
+      </section>
+
+      <section id="panel-recent" class="admin-panel" hidden>
+        <h2>Recent comments</h2>
+        <p><a class="download" href="/api/admin/comments.csv" download>&#x2B07; Download the full
+          comment log</a> <span class="muted">(every comment ever posted, deleted ones
+          included, as a spreadsheet file)</span></p>
+        <p class="muted">The 100 newest comments on the site, newest first.
+          Deleted comments stay here, marked deleted, so you can see what was said.</p>
+        <ul id="recent" class="comments"></ul>
       </section>
 
       <section id="panel-timeouts" class="admin-panel" hidden>
@@ -291,7 +302,7 @@
 
   // ---- sidebar: one panel at a time, chosen by the address's #name
 
-  var PANELS = ["reports", "timeouts", "pins", "logout-class", "invites", "games", "log", "playtime", "mypin"];
+  var PANELS = ["reports", "recent", "timeouts", "pins", "logout-class", "invites", "games", "log", "playtime", "mypin"];
   function showPanel() {
     var name = location.hash.slice(1);
     if (PANELS.indexOf(name) === -1) name = "reports";
@@ -304,6 +315,7 @@
     });
     say("");
     if (name === "playtime") loadPlaytime();
+    if (name === "recent") loadRecent().catch(fail);
     if (name === "invites") loadInvites();
     if (name !== "pins") pinResult.hidden = true; // don't leave a PIN on screen
   }
@@ -311,6 +323,17 @@
   function goTo(name) {
     if (location.hash === "#" + name) showPanel();
     else location.hash = name;
+  }
+
+  // Open "Timeout a student" with this student picked.
+  function timeOut(username) {
+    goTo("timeouts");
+    gradeSel.value = ""; // show everyone so this student is in the list
+    profSel.value = "";
+    searchEl.value = "";
+    fillTimeoutStudents();
+    userSel.value = username;
+    lengthSel.focus();
   }
 
   // ---- reported comments
@@ -371,19 +394,81 @@
               }).catch(fail);
             });
           }), " · ",
-          linkButton("Time out " + c.adminName, function () {
-            goTo("timeouts");
-            gradeSel.value = ""; // show everyone so this student is in the list
-            profSel.value = "";
-            searchEl.value = "";
-            fillTimeoutStudents();
-            userSel.value = c.username;
-            lengthSel.focus();
-          })
+          linkButton("Time out " + c.adminName, function () { timeOut(c.username); })
         );
 
         li.append(meta, body, actions);
         reportsEl.append(li);
+      });
+    });
+  }
+
+  // ---- recent comments: the 100 newest on the site
+
+  var recentEl = document.getElementById("recent");
+  function loadRecent() {
+    return api("GET", "/api/admin/comments").then(function (data) {
+      recentEl.replaceChildren();
+      if (!data.comments.length) {
+        var none = document.createElement("li");
+        none.className = "empty";
+        none.textContent = "No comments yet.";
+        recentEl.append(none);
+        return;
+      }
+      data.comments.forEach(function (c) {
+        var li = document.createElement("li");
+
+        var meta = document.createElement("p");
+        meta.className = "meta";
+        var game = document.createElement("a");
+        game.href = "play.html?game=" + encodeURIComponent(c.game);
+        game.textContent = titles[c.game] || c.game;
+        var who = document.createElement("strong");
+        who.textContent = c.adminName;
+        meta.append(game, " · ", who, " (as " + c.user + ") · " + ago(c.created));
+        if (c.reports) {
+          var flag = document.createElement("span");
+          flag.className = "flagged";
+          flag.textContent = "⚑ " + plural(c.reports, "report");
+          meta.append(" · ", flag);
+        }
+        if (c.banned) meta.append(" · banned");
+        else if (c.timeoutUntil) meta.append(" · timed out");
+        if (c.deleted) {
+          li.className = "deleted";
+          var gone = document.createElement("span");
+          gone.className = "deleted-tag";
+          gone.textContent = "Deleted " + ago(c.deleted) + " " + c.deletedHow;
+          meta.append(" · ", gone);
+        }
+
+        var body = document.createElement("p");
+        body.className = "body";
+        body.textContent = c.body; // plain text only, never HTML
+
+        var actions = document.createElement("p");
+        actions.className = "actions";
+        if (!c.deleted) {
+          actions.append(linkButton("Delete comment", function (b) {
+            twoStep(b, "Really delete?", function () {
+              api("DELETE", "/api/comments/" + c.id).then(function () {
+                say("Comment deleted. It stays in this list and the log, marked deleted.");
+                loadLog();
+                loadReports();
+                return loadRecent();
+              }).catch(fail);
+            });
+          }), " · ");
+        }
+        // A deleted account can't be timed out.
+        if (!c.deleted || c.deletedHow !== "with the author's account") {
+          actions.append(linkButton("Time out " + c.adminName, function () { timeOut(c.username); }));
+        }
+
+        li.append(meta, body);
+        if (actions.childNodes.length) li.append(actions);
+        recentEl.append(li);
       });
     });
   }
