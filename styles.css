@@ -952,6 +952,10 @@ dialog.welcome .pin-again-title { margin-bottom: .75rem; }
 .about p { margin: 0 0 1rem; line-height: 1.7; }
 .about .signoff { margin-top: 2rem; text-align: right; color: var(--muted); }
 .about .back-home { display: inline-block; margin-top: 2rem; }
+/* Privacy page (privacy.html): bulleted lists in the same style as the paragraphs. */
+.about ul { margin: 0 0 1rem; padding-left: 1.4rem; line-height: 1.7; }
+.about li + li { margin-top: .35rem; }
+.privacy h2 { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
   .thumb .mystery, .card.just-unlocked { animation: none; }
 }

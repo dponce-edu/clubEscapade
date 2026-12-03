@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Club Escapade</title>
+<link rel="icon" href="favicon.ico">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Title bar across the top of every page: site name on the left;
+     account.js adds the name / Log out box on the right when logged in. -->
+<header class="site-bar">
+  <a class="site-name" href="index.html">Club Escapade</a>
+</header>
+
+<!-- Privacy page, for parents and students. Anyone can read it without
+     logging in (PUBLIC_PATHS in server/app.py). Linked from the log-in,
+     join, home and About pages.
+     Keep it true: if the site starts storing something new, or stops,
+     update the list below and the "Last updated" date. -->
+<div class="wrap">
+  <main class="about privacy">
+    <h1>Privacy</h1>
+
+    <p>Club Escapade is a games site Mr. Diego runs for students. This page
+      explains what the site keeps about students, who can see it, and how to
+      get it deleted.</p>
+    <p class="muted">Last updated: December 2, 2026</p>
+
+    <h2>What the site keeps</h2>
+    <p><strong>The account.</strong></p>
+    <ul>
+      <li>The <strong>username</strong> the student logs in with. Mr. Diego chooses it.</li>
+      <li>The <strong>screen name</strong> other students see. The student picks it,
+        and it has to pass a word filter.</li>
+      <li>The student's <strong>real name</strong>, <strong>grade</strong> and
+        <strong>homeroom teacher</strong>. Mr. Diego enters these.</li>
+      <li>A <strong>6-digit PIN</strong>. It's stored scrambled (hashed), so
+        nobody can read it, not even Mr. Diego, who can only set a new one.</li>
+    </ul>
+    <p><strong>What they do on the site.</strong></p>
+    <ul>
+      <li>Which games they've unlocked, and how many minutes they played each
+        game each day.</li>
+      <li>Their star ratings and comments, and any comments they report.</li>
+      <li>Their progress in each game (game saves), so they can carry on from
+        any computer.</li>
+      <li>A few running totals used to unlock secret games, such as how many
+        comments they've posted.</li>
+    </ul>
+    <p>When a comment is deleted, it disappears for students, but teachers keep
+      a copy so they can look into problems.</p>
+
+    <h2>What the site doesn't do</h2>
+    <ul>
+      <li>No ads and no tracking. Many old Flash games have ads or trackers
+        built in; the site blocks them from connecting anywhere, and stops games
+        from opening other websites.</li>
+      <li>Nothing is sold or shared with anyone.</li>
+      <li>It never asks for an email address, home address, phone number,
+        photo or location.</li>
+      <li>There are no private messages. Students can only post short public
+        comments under games, which teachers can review and remove.</li>
+    </ul>
+
+    <h2>Who can see what</h2>
+    <ul>
+      <li><strong>Other students</strong> see a student's screen name and
+        comments, and each game's average star rating. They don't see who gave
+        which rating, or who reported a comment.</li>
+      <li><strong>Teachers</strong> (the site's admins) also see real names,
+        usernames, grades, homeroom teachers, play time, which games each
+        student has unlocked, reported and deleted comments, and timeouts.</li>
+      <li><strong>Nobody else</strong> has an account or access.</li>
+    </ul>
+
+    <h2>Cookies and this computer</h2>
+    <ul>
+      <li>One cookie keeps a student logged in, for up to 30 days or until they
+        log out. There are no other cookies.</li>
+      <li>The browser also remembers the game volume, and holds the logged-in
+        student's game saves while they play. Those saves are cleared from the
+        computer when the next student logs in on it.</li>
+    </ul>
+
+    <h2>Where it's kept</h2>
+    <ul>
+      <li>On a private server rented from Vultr, a hosting company. All traffic
+        is encrypted (HTTPS), and only Mr. Diego can sign in to the server.</li>
+      <li>The server keeps a log of visits (the computer's IP address and the
+        page it asked for) to fix problems and keep the site safe. The log isn't
+        used for anything else.</li>
+      <li>The game player, Ruffle, is downloaded from unpkg.com, a public
+        service for website code. Like any website, it can see the computer's
+        IP address when the player loads. It doesn't get any student
+        information.</li>
+    </ul>
+
+    <h2>How long it's kept, and deleting it</h2>
+    <p>Accounts and everything linked to them are kept while the student uses
+      the site. When a student leaves, or any time a parent asks, Mr. Diego
+      deletes the account completely: their profile, comments (including
+      teachers' copies), ratings, game saves, unlocks and play time.</p>
+
+    <h2>Questions, changes or deleting an account</h2>
+    <p>Students can change their screen name and PIN themselves under the
+      &#9881; Settings gear. To see what the site has about your child, correct
+      it, or have it deleted, email Mr. Diego at
+      <a href="mailto:dponce@stratfordschools.com">dponce@stratfordschools.com</a>.</p>
+
+    <a class="back-home" href="index.html">&larr; Back to the games</a>
+  </main>
+</div>
+
+<script src="account.js"></script>
+</body>
+</html>

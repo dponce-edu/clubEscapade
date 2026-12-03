@@ -1086,7 +1086,10 @@ CSP = "; ".join([
 
 # The only files anyone can load without logging in: the log-in page and what
 # it needs. In production Caddy asks /api/auth-check about every request.
-PUBLIC_PATHS = ("/login.html", "/join.html", "/pinpad.js", "/styles.css", "/background.jpg", "/favicon.ico")
+# privacy.html is for parents too, who have no account. account.js shows the
+# name / Log out box there for logged-in students (and nothing otherwise).
+PUBLIC_PATHS = ("/login.html", "/join.html", "/privacy.html", "/account.js", "/pinpad.js",
+                "/styles.css", "/background.jpg", "/favicon.ico")
 
 
 def clean_path(path):
@@ -2358,9 +2361,12 @@ def cmd_clear_saves(args):
 
 
 def cmd_delete_user(args):
-    """Delete an account for good. Their comments move to the deleted-comments
-    record admins can still see; the schema's ON DELETE CASCADE removes
-    their sessions, ratings, saves, unlocks and play time. The admin log keeps its text, just not the link."""
+    """Delete an account for good. The schema's ON DELETE CASCADE removes
+    their sessions, ratings, saves, unlocks and play time. Normally their
+    comments move to the deleted-comments record admins can still see, and
+    the admin log keeps its text. --purge (a family asked for the data to be
+    deleted, as privacy.html promises) removes those too: no comment copies,
+    no admin-log lines naming them."""
     init_db()
     con = connect()
     user = find_user(con, args.username)
@@ -2373,7 +2379,11 @@ def cmd_delete_user(args):
     print("This permanently deletes %s%s and their %s." % (
         "admin " if user["is_admin"] else "", who,
         ", ".join("%d %s%s" % (c, n, "" if c == 1 else "s") for n, c in counts)))
-    print("(Their comments stay in the deleted-comments record on the admin page.)")
+    if args.purge:
+        print("--purge: their deleted-comment copies and the admin-log lines naming them go too.")
+    else:
+        print("(Their comments stay in the deleted-comments record on the admin page.\n"
+              " Add --purge to remove every trace, e.g. when a family asks.)")
     if not args.yes:
         try:
             answer = input("Type the username to confirm: ")
@@ -2381,11 +2391,24 @@ def cmd_delete_user(args):
             answer = ""
         if answer.strip().lower() != user["username"].lower():
             sys.exit("Nothing deleted.")
-    # Their comments go into the deleted-comments record (admin page) first.
-    delete_comments(con, "c.user_id = ?", (uid,), "with the author's account")
+    if args.purge:
+        con.execute("DELETE FROM deleted_comments WHERE user_id = ?", (uid,))
+        con.execute("DELETE FROM comments WHERE user_id = ?", (uid,))
+        names = {n for n in (user["proper_name"], user["username"], user["screen_name"]) if n}
+        log_lines = sum(con.execute("DELETE FROM admin_log WHERE instr(action, ?) > 0", (n,)).rowcount
+                        for n in names)
+    else:
+        # Their comments go into the deleted-comments record (admin page) first.
+        delete_comments(con, "c.user_id = ?", (uid,), "with the author's account")
     con.execute("DELETE FROM users WHERE id = ?", (uid,))
     con.commit()
-    print("Deleted %s. They've been logged out everywhere." % user["username"])
+    if args.purge:
+        # Rebuild the file so the deleted rows don't linger inside it.
+        con.execute("VACUUM")
+        print("Deleted %s and every trace of them (%d admin-log line%s)."
+              % (user["username"], log_lines, "" if log_lines == 1 else "s"))
+    else:
+        print("Deleted %s. They've been logged out everywhere." % user["username"])
 
 
 def cmd_delete_comment(args):
@@ -2578,6 +2601,8 @@ def main():
     du = sub.add_parser("delete-user", help="delete an account and everything it made")
     du.add_argument("username")
     du.add_argument("--yes", action="store_true", help="skip typing the username to confirm")
+    du.add_argument("--purge", action="store_true",
+                    help="also remove their deleted-comment copies and admin-log lines (every trace)")
     au = sub.add_parser("add-user", help="create an account (prints a random PIN)")
     au.add_argument("username")
     au.add_argument("--choose", action="store_true",
