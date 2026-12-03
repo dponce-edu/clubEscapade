@@ -16,6 +16,7 @@ to this server on 127.0.0.1:8080. See server/README.md.
 """
 
 import argparse
+import base64
 import csv
 import getpass
 import hashlib
@@ -33,6 +34,8 @@ import sys
 import threading
 import time
 import unicodedata
+import xml.etree.ElementTree as ET
+import zipfile
 from urllib.parse import quote, unquote, urlsplit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -92,6 +95,7 @@ CREATE TABLE IF NOT EXISTS users (
     another_game_clicks INTEGER NOT NULL DEFAULT 0, -- lifetime "Another Game?" presses
     comments_posted INTEGER NOT NULL DEFAULT 0,     -- lifetime comments (deleting doesn't lower it)
     games_rated INTEGER NOT NULL DEFAULT 0,         -- games they've given stars to
+    all_unlocked INTEGER NOT NULL DEFAULT 0,        -- 1 once they've unlocked every regular game
     name_changed INTEGER NOT NULL DEFAULT 0         -- when they last changed their screen name in Settings
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -225,6 +229,8 @@ def init_db():
         con.execute("ALTER TABLE users ADD COLUMN games_rated INTEGER NOT NULL DEFAULT 0")
         con.execute("UPDATE users SET games_rated = "
                     "(SELECT COUNT(*) FROM ratings r WHERE r.user_id = users.id)")
+    if "all_unlocked" not in columns:
+        con.execute("ALTER TABLE users ADD COLUMN all_unlocked INTEGER NOT NULL DEFAULT 0")
     if "name_changed" not in columns:
         con.execute("ALTER TABLE users ADD COLUMN name_changed INTEGER NOT NULL DEFAULT 0")
     if "reviewed" not in [r["name"] for r in con.execute("PRAGMA table_info(comments)")]:
@@ -319,6 +325,184 @@ def logout_class(con, professor):
         return None
     con.executemany("DELETE FROM sessions WHERE user_id = ?", [(i,) for i in ids])
     return len(ids)
+
+
+# ---------------------------------------------------------------- spreadsheets
+# "Invite students" on the admin page reads an Excel (.xlsx) or CSV file,
+# one student per row: proper name, username, professor, grade level. With
+# a header row the columns can be in any order (see IMPORT_HEADERS);
+# without one they're taken in that order.
+
+MAX_IMPORT_BYTES = 2 * 1024 * 1024   # the uploaded file
+MAX_IMPORT_ROWS = 500
+MAX_XLSX_PART = 20 * 1024 * 1024     # one file inside the .xlsx, unzipped
+XLSX_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+XLSX_REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+IMPORT_FIELDS = ("proper_name", "username", "professor", "grade_level")
+IMPORT_HEADERS = {
+    "proper_name": {"proper_name", "proper", "name", "full_name", "student", "student_name"},
+    "username": {"username", "user_name", "user", "login"},
+    "professor": {"professor", "teacher", "homeroom", "prof"},
+    "grade_level": {"grade_level", "grade", "level"},
+}
+
+
+class SheetError(Exception):
+    pass
+
+
+def _xlsx_xml(z, name):
+    try:
+        info = z.getinfo(name)
+    except KeyError:
+        return None
+    if info.file_size > MAX_XLSX_PART:
+        raise SheetError("That spreadsheet is too big.")
+    data = z.read(info)
+    if b"<!DOCTYPE" in data[:2048].upper():  # real .xlsx files never have one
+        raise SheetError("That file doesn't look like a normal Excel spreadsheet.")
+    return ET.fromstring(data)
+
+
+def _column(ref):
+    """'C12' -> 2"""
+    n = 0
+    for ch in ref:
+        if not ch.isalpha():
+            break
+        n = n * 26 + ord(ch.upper()) - 64
+    return n - 1
+
+
+def read_xlsx(raw):
+    """The first sheet's rows as lists of strings."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile:
+        raise SheetError("That file isn't a readable .xlsx spreadsheet.")
+    with z:
+        shared = []
+        sst = _xlsx_xml(z, "xl/sharedStrings.xml")
+        if sst is not None:
+            for si in sst.iter(XLSX_NS + "si"):
+                shared.append("".join(t.text or "" for t in si.iter(XLSX_NS + "t")))
+        # The first sheet in the workbook, wherever it's stored.
+        path = "xl/worksheets/sheet1.xml"
+        book = _xlsx_xml(z, "xl/workbook.xml")
+        rels = _xlsx_xml(z, "xl/_rels/workbook.xml.rels")
+        if book is not None and rels is not None:
+            first = next(book.iter(XLSX_NS + "sheet"), None)
+            targets = {r.get("Id"): r.get("Target") for r in rels}
+            target = targets.get(first.get(XLSX_REL)) if first is not None else None
+            if target:
+                path = target.lstrip("/") if target.startswith("/") else "xl/" + target
+        sheet = _xlsx_xml(z, path)
+        if sheet is None:
+            raise SheetError("Couldn't find a sheet in that spreadsheet.")
+        rows = []
+        for row in sheet.iter(XLSX_NS + "row"):
+            cells = {}
+            for i, c in enumerate(row.iter(XLSX_NS + "c")):
+                kind = c.get("t")
+                v = c.find(XLSX_NS + "v")
+                if kind == "s" and v is not None:
+                    try:
+                        text = shared[int(v.text)]
+                    except (ValueError, IndexError):
+                        text = ""
+                elif kind == "inlineStr":
+                    text = "".join(t.text or "" for t in c.iter(XLSX_NS + "t"))
+                else:
+                    text = v.text if v is not None and v.text else ""
+                col = _column(c.get("r", "")) if c.get("r") else i
+                if 0 <= col < 26:
+                    cells[col] = text
+            # Keep Excel's row numbers (blank rows aren't stored in the
+            # file), so problems can say "row 12".
+            try:
+                number = int(row.get("r", 0))
+            except ValueError:
+                number = 0
+            if number > len(rows) + 1 and number - len(rows) < 1000:
+                rows.extend([] for _ in range(number - 1 - len(rows)))
+            rows.append([cells.get(i, "") for i in range(max(cells) + 1)] if cells else [])
+            if len(rows) > MAX_IMPORT_ROWS + 1000:
+                break
+        return rows
+
+
+def read_sheet(filename, raw):
+    """Rows (lists of strings) from an uploaded .xlsx or .csv file."""
+    name = (filename or "").lower()
+    if name.endswith(".xls"):
+        raise SheetError("That's an old-style .xls file. In Excel, use File > Save As > "
+                         "Excel Workbook (.xlsx) and upload that.")
+    if name.endswith(".csv") or not raw.startswith(b"PK"):
+        for encoding in ("utf-8-sig", "cp1252"):
+            try:
+                text = raw.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                continue
+        return [row for row in csv.reader(io.StringIO(text))][:MAX_IMPORT_ROWS + 2]
+    return read_xlsx(raw)
+
+
+def _header_key(text):
+    return re.sub(r"[\s-]+", "_", str(text).strip().lower())
+
+
+def parse_grade(text):
+    """'3', '3.0' (Excel numbers), '3rd' -> 3; anything else -> None."""
+    m = re.fullmatch(r"\s*([0-9])(?:\.0+|st|nd|rd|th)?\s*", str(text), re.I)
+    return int(m.group(1)) if m else None
+
+
+def import_rows(con, rows):
+    """Checks each student row. [{"row", "properName", "username",
+    "professor", "grade", "problem"}]; problem is None for a good row."""
+    columns = dict(zip(IMPORT_FIELDS, range(4)))
+    start = 0
+    if rows:
+        found = {}
+        for i, cell in enumerate(rows[0]):
+            for field, names in IMPORT_HEADERS.items():
+                if _header_key(cell) in names and field not in found:
+                    found[field] = i
+        if len(found) >= 2:  # a header row
+            columns, start = found, 1
+            missing = [f for f in IMPORT_FIELDS if f not in found]
+            if "proper_name" in missing or "username" in missing:
+                raise SheetError("The header row needs a proper_name column and a username column.")
+    out, seen = [], set()
+    for n, row in enumerate(rows[start:], start=start + 1):
+        def cell(field):
+            i = columns.get(field)
+            return str(row[i]).strip() if i is not None and i < len(row) else ""
+        values = {f: cell(f) for f in IMPORT_FIELDS}
+        if not any(values.values()):
+            continue  # blank row
+        if len(out) >= MAX_IMPORT_ROWS:
+            raise SheetError("That's more than %d students. Split it into smaller files."
+                             % MAX_IMPORT_ROWS)
+        proper = clean_proper_name(values["proper_name"])
+        username = values["username"]
+        professor = clean_professor(values["professor"])
+        grade = parse_grade(values["grade_level"])
+        problem = (proper_name_problem(proper)
+                   or username_problem(con, username)
+                   or ("%s is in this file more than once." % username
+                       if username.lower() in seen else None)
+                   or professor_problem(professor)
+                   or (None if grade and 1 <= grade <= 5 else
+                       "Grade level must be 1-5 (got %r)." % values["grade_level"]
+                       if values["grade_level"] else "Grade level is missing (1-5)."))
+        seen.add(username.lower())
+        out.append({"row": n, "properName": proper, "username": username,
+                    "professor": professor, "grade": grade, "problem": problem})
+    if not out:
+        raise SheetError("No students found in that file.")
+    return out
 
 
 def create_invite(con, username, proper_name, admin=False, grade=1, professor=""):
@@ -533,8 +717,9 @@ def _games_in(path):
                 file = re.search(r'\bfile:\s*"([^"]+)"', block)
                 title = re.search(r'\btitle:\s*"((?:[^"\\]|\\.)*)"', block)
                 mature = re.search(r"\bmature:\s*([0-9]+)", block)
-                reveal = {col: int(m.group(1)) for key, col in REVEAL_RULES.items()
-                          for m in [re.search(r"\b%s:\s*([0-9]+)" % key, block)] if m}
+                reveal = {col: 1 if m.group(1) == "true" else int(m.group(1))
+                          for key, col in REVEAL_RULES.items()
+                          for m in [re.search(r"\b%s:\s*([0-9]+|true)\b" % key, block)] if m}
                 extra = {k: m.group(1) for k in ("blurb", "ratio", "quality")
                          for m in [re.search(r'\b%s:\s*"((?:[^"\\]|\\.)*)"' % k, block)] if m}
                 games[gid.group(1)] = {
@@ -641,14 +826,23 @@ def grade_allows(user, level):
 
 # Ways a student can reveal one hidden game, without hidden-games access: a
 # hidden game's entry names the key and a count, e.g. `commentsPosted: 10`.
-# Each maps to a lifetime counter on their account.
+# Each maps to a lifetime counter on their account. `allUnlocked: true` is
+# a yes/no instead (stored as 1): set by update_all_unlocked once they've
+# unlocked every regular game they may play.
 REVEAL_RULES = {
     "anotherGame": "another_game_clicks",   # "Another Game?" presses
     "commentsPosted": "comments_posted",    # comments posted
     "gamesRated": "games_rated",            # games given stars
+    "allUnlocked": "all_unlocked",          # every regular game unlocked
 }
 REVEAL_TEXT = {"another_game_clicks": "%d Another Game? presses",
-               "comments_posted": "%d comments", "games_rated": "%d games rated"}
+               "comments_posted": "%d comments", "games_rated": "%d games rated",
+               "all_unlocked": "unlocking every regular game"}
+
+
+def reveal_text(col, n):
+    text = REVEAL_TEXT[col]
+    return text % n if "%d" in text else text
 
 
 def earned_hidden(user):
@@ -683,6 +877,27 @@ def newly_revealed(user, column, value):
             for gid, info in sorted(_games_in(HIDDEN_LIST).items())
             if info["reveal"].get(column) == value and gid not in before
             and gid in playable_now]
+
+
+def update_all_unlocked(con, user):
+    """Once a student has unlocked every regular (games.js) game they may
+    play, set all_unlocked, which reveals hidden games marked
+    `allUnlocked: true`. Mature games their grade allows never lock, so they
+    don't count; nor do games they can't play. It stays set if games are
+    added later. Returns [{"id", "title"}] for hidden games this revealed."""
+    if not user or may_see_hidden(user) or user["all_unlocked"]:
+        return []
+    needed = {gid for gid, info in with_settings(_games_in(PUBLIC_LIST)).items()
+              if playable(user, info) and not info["mature"]}
+    if not needed:
+        return []
+    have = {r["game"] for r in con.execute("SELECT game FROM unlocks WHERE user_id = ?",
+                                           (user["id"],))}
+    if not needed <= have:
+        return []
+    earned = newly_revealed(user, "all_unlocked", 1)
+    con.execute("UPDATE users SET all_unlocked = 1 WHERE id = ?", (user["id"],))
+    return earned
 
 
 def listed_games(user):
@@ -839,6 +1054,7 @@ ROUTES = [
     ("POST", r"/api/admin/games/" + GAME_ID, "admin_game_settings"),
     ("GET", r"/api/admin/invites", "admin_invites"),
     ("POST", r"/api/admin/invites", "admin_add_invite"),
+    ("POST", r"/api/admin/invites/import", "admin_import_invites"),
     ("POST", r"/api/admin/invites/(\d+)/new-code", "admin_new_code"),
     ("DELETE", r"/api/admin/invites/(\d+)", "admin_delete_invite"),
     # Joining with an invite code (join.html), before anyone is logged in.
@@ -1600,7 +1816,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return 200, {"games": [{
             "id": gid, "hidden": gid in hidden, "mature": info["mature"],
             "listedMature": info["listed_mature"], "disabled": info["disabled"],
-            "reveal": " or ".join(REVEAL_TEXT[col] % n for col, n in info["reveal"].items()),
+            "reveal": " or ".join(reveal_text(col, n) for col, n in info["reveal"].items()),
         } for gid, info in sorted(with_settings(games).items())]}
 
     def api_admin_game_settings(self, con, game):
@@ -1722,6 +1938,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             else:
                 con.execute("DELETE FROM unlocks WHERE user_id = ? AND game = ?",
                             (user["id"], game))
+        if unlocked:
+            update_all_unlocked(con, user)
         what = game_title(games[0]) if len(games) == 1 else "%d games" % len(games)
         log_admin(con, admin, "%s %s for %s" % ("Unlocked" if unlocked else "Locked", what,
                                                 admin_name(user)))
@@ -1751,6 +1969,43 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         log_admin(con, admin, "Made an invite for %s (username %s)" % (proper, name))
         return 201, {"id": user_id, "username": name, "adminName": proper,
                      "code": show_code(code)}
+
+    def api_admin_import_invites(self, con):
+        """Body: {"filename", "data": base64 of the file, "create": bool}.
+        Without create, just checks the rows. With it, makes an invite for
+        every good row (rows with problems are skipped) and returns codes."""
+        admin = self.require_admin(con)
+        data = self.json_body(max_bytes=MAX_IMPORT_BYTES * 4 // 3 + 4096)
+        try:
+            raw = base64.b64decode(data.get("data") or "", validate=True)
+        except (ValueError, TypeError):
+            raise ApiError(400, "Couldn't read that file. Try again.")
+        need(raw, 400, "That file is empty.")
+        need(len(raw) <= MAX_IMPORT_BYTES, 413, "That file is too big (2 MB at most).")
+        filename = str(data.get("filename") or "")[:200]
+        try:
+            rows = import_rows(con, read_sheet(filename, raw))
+        except SheetError as e:
+            raise ApiError(400, str(e))
+        except (ET.ParseError, zipfile.BadZipFile, KeyError, ValueError):
+            raise ApiError(400, "Couldn't read that spreadsheet. Save it as .xlsx or .csv and try again.")
+        created = 0
+        if data.get("create"):
+            for r in rows:
+                if r["problem"]:
+                    continue
+                try:
+                    _, code = create_invite(con, r["username"], r["properName"],
+                                            grade=r["grade"], professor=r["professor"])
+                except sqlite3.IntegrityError:
+                    r["problem"] = "There's already a user called %s." % r["username"]
+                    continue
+                r["code"] = show_code(code)
+                created += 1
+            if created:
+                log_admin(con, admin, "Invited %d student%s from a spreadsheet (%s)"
+                          % (created, "" if created == 1 else "s", filename or "no name"))
+        return 200, {"rows": rows, "created": created}
 
     def pending_invite(self, con, user_id):
         row = con.execute("SELECT * FROM users WHERE id = ? AND invite_code IS NOT NULL",
@@ -1782,6 +2037,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         their grade allows (never locked). blocked: games they may not play
         (mature above their grade, or disabled), which the pages leave out."""
         user = self.require_user(con, "Log in first.")
+        # Catches students who'd already unlocked everything (or got the
+        # last ones from an admin) before allUnlocked existed.
+        if update_all_unlocked(con, user):
+            user = con.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
         rows = con.execute("SELECT game FROM unlocks WHERE user_id = ? ORDER BY created",
                            (user["id"],))
         listed = listed_games(user)
@@ -1837,7 +2096,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         need(not mature_level(game, user), 400, "Mature games don't unlock; they go by grade.")
         cur = con.execute("INSERT OR IGNORE INTO unlocks (user_id, game, created) VALUES (?, ?, ?)",
                           (user["id"], game, int(time.time())))
-        return 200, {"game": game, "new": cur.rowcount == 1}
+        return 200, {"game": game, "new": cur.rowcount == 1,
+                     "earned": update_all_unlocked(con, user)}
 
     # -- API: Flash game saves
 

@@ -119,8 +119,17 @@ Run these with `sudo -u clubescapade python3 /srv/club-escapade/site/server/app.
   They can change it under the ⚙ Settings gear once every 14 days; picking
   it when joining doesn't count. Their log-in username never changes.
 
-To add a student, use "Invite a student" on the admin tools page, or
-`invite USERNAME "Proper Name"` on the Pi. Either gives you a code like
+To add a whole class at once, use "Invite students" on the admin tools page:
+upload an Excel (.xlsx) or CSV file with one student per row (proper name,
+username, professor, grade level 1-5; a header row like `proper_name,
+username, professor, grade_level` is optional, and "Download a blank
+template" gives you one). The page checks every row first and lists any
+problems (a taken username, a bad grade, a name twice in the file); then
+"Create" makes an invite for each good row, skips the rest, and downloads
+`invite-codes-DATE.txt` with one `Proper name: CODE` line per student.
+Old .xls files need re-saving as .xlsx first; only the first sheet is read.
+
+To add one student, use `invite USERNAME "Proper Name"` on the Pi. Either gives you a code like
 `K7MP`. The student opens the Join page (linked from the log-in page,
 or `join.html?code=K7MP`), enters the code, picks a screen name, and
 picks a 6-digit PIN twice. Then they're logged in, and the code stops working.

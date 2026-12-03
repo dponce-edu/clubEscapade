@@ -862,6 +862,11 @@ dialog.settings { font-size: 20px; width: min(92vw, 24rem); }
 }
 .admin a.download:hover { box-shadow: 0 0 10px var(--ink); }
 .admin .comments li.deleted { border-style: dashed; }
+.import-table { width: 100%; margin-top: .75rem; border-collapse: collapse; background: rgba(0, 0, 0, .85); }
+.import-table th, .import-table td { padding: .35rem .6rem; border: 1px solid var(--bezel); text-align: left; }
+.import-table th { color: var(--muted); }
+.import-table tr.bad td { border-style: dashed; }
+.admin .controls { display: flex; gap: .75rem; flex-wrap: wrap; }
 .admin .comments li.deleted .body { color: var(--muted); }
 .admin .deleted-tag { color: #ff6666; font-weight: 600; }
 .timeout-form {

@@ -19,6 +19,11 @@
 //          posted, or games rated) can see and play this one hidden game. The
 //          action that reaches it shows a "Wait... a hidden game?" pop-up and
 //          goes to the game.
+//   allUnlocked  hidden games only: true. Students who've unlocked every
+//          regular game they may play (mature games their grade allows don't
+//          need it; games they can't play don't count) can see and play this
+//          one. It shows up on the homepage; no pop-up, so it never pulls
+//          them out of the game they just unlocked. Stays once earned.
 //   scaleToFit optional true: always scale the game to fit its window. For a
 //          game that switches Flash's scaling off and draws at a fixed size in
 //          the top-left corner (Gravity Guy), leaving empty space or cutting off.

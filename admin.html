@@ -18,9 +18,9 @@
 <!-- Admin tools. Anyone logged in can load this page, but every request it
      makes is refused by the server unless the account is an admin.
      Sidebar on the left picks which tool shows on the right (#reports,
-     #recent, #timeouts, #pins, #logout-class, #invites, #games, #log, #playtime, #mypin in the address, so a refresh stays put).
-     Pending invites can be viewed here, but making, replacing and deleting
-     them, hidden-games access, grade levels and per-student unlocks aren't
+     #recent, #invite, #timeouts, #pins, #logout-class, #invites, #games, #log, #playtime, #mypin in the address, so a refresh stays put).
+     Students can be invited in bulk from a spreadsheet (#invite); pending
+     invites can be viewed here, but replacing and deleting them, hidden-games access, grade levels and per-student unlocks aren't
      on this page for now; the server and command line still have them all
      (see `python3 server/app.py --help`). -->
 <div class="wrap wide admin-console">
@@ -34,6 +34,7 @@
       <a class="side-item" href="#timeouts" data-panel="timeouts">Timeout a student</a>
       <a class="side-item" href="#pins" data-panel="pins">Reset a student's PIN</a>
       <a class="side-item" href="#logout-class" data-panel="logout-class">Log out a class</a>
+      <a class="side-item" href="#invite" data-panel="invite">Invite students</a>
       <a class="side-item" href="#invites" data-panel="invites">View pending invites</a>
       <h2 class="side-group">Games</h2>
       <a class="side-item" href="#games" data-panel="games">Game settings</a>
@@ -135,6 +136,22 @@
           <span id="class-count" class="muted"></span>
           <button type="submit">Log out class</button>
         </form>
+      </section>
+
+      <section id="panel-invite" class="admin-panel" hidden>
+        <h2>Invite students</h2>
+        <p class="muted">Upload an Excel file (.xlsx) or a CSV with one student per
+          row: <strong>proper name, username, professor, grade level</strong> (1–5).
+          A header row (<code>proper_name, username, professor, grade_level</code>)
+          is optional; without one, the columns must be in that order. Professor
+          can be left blank. Only the first sheet is read.</p>
+        <p><button type="button" class="link" id="import-template">Download a blank template (.csv)</button></p>
+        <form id="import-form" class="timeout-form">
+          <label for="import-file">Spreadsheet</label>
+          <input id="import-file" type="file" accept=".xlsx,.csv" required>
+          <button type="submit">Check file</button>
+        </form>
+        <div id="import-result"></div>
       </section>
 
       <section id="panel-invites" class="admin-panel" hidden>
@@ -302,7 +319,7 @@
 
   // ---- sidebar: one panel at a time, chosen by the address's #name
 
-  var PANELS = ["reports", "recent", "timeouts", "pins", "logout-class", "invites", "games", "log", "playtime", "mypin"];
+  var PANELS = ["reports", "recent", "invite", "timeouts", "pins", "logout-class", "invites", "games", "log", "playtime", "mypin"];
   function showPanel() {
     var name = location.hash.slice(1);
     if (PANELS.indexOf(name) === -1) name = "reports";
@@ -947,6 +964,124 @@
       });
     }).catch(fail);
   }
+
+  // ---- invite students from a spreadsheet: check, then create
+
+  var importForm = document.getElementById("import-form");
+  var importFile = document.getElementById("import-file");
+  var importResult = document.getElementById("import-result");
+  var importData = null; // {filename, data} of the checked file
+
+  function saveFile(name, type, text) {
+    var url = URL.createObjectURL(new Blob([text], { type: type }));
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  document.getElementById("import-template").addEventListener("click", function () {
+    saveFile("invite-students-template.csv", "text/csv",
+             "\ufeffproper_name,username,professor,grade_level\r\n");
+  });
+
+  function base64(buffer) {
+    var bytes = new Uint8Array(buffer), out = "";
+    for (var i = 0; i < bytes.length; i += 0x8000) {
+      out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(out);
+  }
+
+  function el(tag, text, className) {
+    var e = document.createElement(tag);
+    if (text != null) e.textContent = text; // plain text only, never HTML
+    if (className) e.className = className;
+    return e;
+  }
+
+  // The checked or created rows as a table. withCodes: after creating.
+  function importTable(rows, withCodes) {
+    var table = el("table", null, "import-table");
+    var head = el("tr");
+    ["Row", "Proper name", "Username", "Professor", "Grade", withCodes ? "Invite code" : "Status"]
+      .forEach(function (h) { head.append(el("th", h)); });
+    table.append(head);
+    rows.forEach(function (r) {
+      var tr = el("tr", null, r.problem ? "bad" : "");
+      tr.append(el("td", r.row), el("td", r.properName), el("td", r.username),
+                el("td", r.professor || "—"), el("td", r.grade || "—"));
+      if (r.problem) tr.append(el("td", (withCodes ? "Skipped: " : "") + r.problem, "flagged"));
+      else tr.append(el("td", withCodes ? r.code : "OK", withCodes ? "invite-code" : ""));
+      table.append(tr);
+    });
+    return table;
+  }
+
+  // "Proper name: Invite code", one per line, in the spreadsheet's order.
+  function saveCodes(rows) {
+    var lines = rows.filter(function (r) { return r.code; }).map(function (r) {
+      return r.properName + ": " + r.code;
+    });
+    var day = new Date().toISOString().slice(0, 10);
+    saveFile("invite-codes-" + day + ".txt", "text/plain;charset=utf-8", lines.join("\r\n") + "\r\n");
+  }
+
+  function showChecked(data) {
+    var good = data.rows.filter(function (r) { return !r.problem; }).length;
+    var bad = data.rows.length - good;
+    var summary = el("p", good + " student" + (good === 1 ? "" : "s") + " ready" +
+                     (bad ? ", " + bad + " with problems (fix them in the file and check again, " +
+                            "or create the rest and skip them)." : "."));
+    var create = el("button", "Create " + good + " invite" + (good === 1 ? "" : "s"));
+    create.type = "button";
+    create.disabled = !good;
+    create.addEventListener("click", function () {
+      create.disabled = true;
+      say("Creating invites…");
+      api("POST", "/api/admin/invites/import",
+          { filename: importData.filename, data: importData.data, create: true }).then(function (res) {
+        showCreated(res);
+        loadLog();
+      }).catch(function (err) { create.disabled = false; fail(err); });
+    });
+    var controls = el("p", null, "controls");
+    controls.append(create);
+    importResult.replaceChildren(summary, controls, importTable(data.rows, false));
+  }
+
+  function showCreated(data) {
+    say("");
+    var made = data.rows.filter(function (r) { return r.code; });
+    var summary = el("p", "Created " + made.length + " invite" + (made.length === 1 ? "" : "s") + ". " +
+                     "The invite code list has been downloaded as a text file.");
+    var again = el("button", "Download invite code list (.txt)");
+    again.type = "button";
+    again.addEventListener("click", function () { saveCodes(data.rows); });
+    var controls = el("p", null, "controls");
+    controls.append(again);
+    importResult.replaceChildren(summary, controls, importTable(data.rows, true));
+    importData = null;
+    importFile.value = "";
+    if (made.length) saveCodes(data.rows);
+  }
+
+  importForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var file = importFile.files[0];
+    if (!file) { say("Choose a spreadsheet first."); return; }
+    if (file.size > 2 * 1024 * 1024) { say("That file is too big (2 MB at most)."); return; }
+    say("Checking…");
+    importResult.replaceChildren();
+    file.arrayBuffer().then(function (buffer) {
+      importData = { filename: file.name, data: base64(buffer) };
+      return api("POST", "/api/admin/invites/import",
+                 { filename: importData.filename, data: importData.data });
+    }).then(function (data) { say(""); showChecked(data); }).catch(fail);
+  });
 
   // ---- start
 
