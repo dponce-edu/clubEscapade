@@ -605,6 +605,18 @@ button.link {
 }
 button:disabled { opacity: .5; cursor: progress; }
 
+/* Settings gear in the account box, and its pop-up (account.js). */
+.corner-account .gear { text-decoration: none; font-size: 1.1em; line-height: 1; vertical-align: -.05em; }
+.corner-account .gear:hover { text-shadow: 0 0 8px var(--ink); }
+dialog.settings { font-size: 20px; width: min(92vw, 24rem); }
+.settings-title { font-size: 1.6em; font-weight: 700; line-height: 1.25; margin-bottom: 1rem !important; }
+.settings .pin-login { max-width: none; }
+.settings .hint { color: var(--ink); font-size: .9em; text-align: left; }
+.settings-menu { display: grid; gap: .6rem; }
+.settings-msg { margin-top: .75rem !important; min-height: 1.2em; font-size: .9em; color: #ff6666; }
+.settings-msg.good { color: var(--ink); }
+.settings-msg:empty { margin-top: 0 !important; min-height: 0; }
+
 .comments {
   list-style: none;
   padding: 0;

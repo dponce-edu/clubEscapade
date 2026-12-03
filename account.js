@@ -1,6 +1,9 @@
 // The account box in the top-right corner of every logged-in page:
-// "Sparkle99 · Admin tools · Log out". Without the server (e.g. GitHub Pages)
-// nothing shows.
+// "Sparkle99 · ⚙ · Admin tools · Log out". Without the server (e.g. GitHub
+// Pages) nothing shows.
+//
+// The gear opens Settings: change screen name (what everyone sees, once
+// every 14 days; the log-in username never changes) and change PIN.
 //
 // window.siteLogout() is the one way to log out, used by the box and anywhere
 // else. It closes a running game first (Ruffle writes its saves as it shuts
@@ -65,6 +68,15 @@
     name.title = "Logged in as " + user.name;
     box.append(name);
 
+    var gear = document.createElement("button");
+    gear.type = "button";
+    gear.className = "link gear";
+    gear.textContent = "\u2699"; // ⚙
+    gear.title = "Settings";
+    gear.setAttribute("aria-label", "Settings");
+    gear.addEventListener("click", function () { openSettings(user, name); });
+    box.append(" · ", gear);
+
     if (user.admin && !/\/admin\.html$/.test(location.pathname)) {
       var admin = document.createElement("a");
       admin.href = "admin.html";
@@ -85,6 +97,184 @@
 
     (document.querySelector(".site-bar") || document.body).append(box);
     document.body.classList.add("has-corner-account");
+  }
+
+  // ---- Settings pop-up (the gear)
+
+  function el(tag, props, kids) {
+    var e = document.createElement(tag);
+    Object.keys(props || {}).forEach(function (k) {
+      if (k === "text") e.textContent = props[k];
+      else if (k === "className") e.className = props[k];
+      else e.setAttribute(k, props[k]);
+    });
+    (kids || []).forEach(function (k) { e.append(k); });
+    return e;
+  }
+
+  function post(url, body) {
+    return fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw new Error(data.error || "Something went wrong. Try again.");
+        return data;
+      });
+    }, function () {
+      throw new Error("Couldn't reach the server. Try again.");
+    });
+  }
+
+  function dayText(ts) {
+    return new Date(ts * 1000).toLocaleDateString(undefined,
+      { weekday: "long", month: "long", day: "numeric" });
+  }
+
+  function pinField(id, label, complete) {
+    var input = el("input", {
+      id: id, type: "password", inputmode: "numeric", pattern: "[0-9]{6}",
+      maxlength: String(PIN_LEN), autocomplete: complete, required: "", className: "pin-input"
+    });
+    input.addEventListener("input", function () {
+      input.value = input.value.replace(/\D/g, "").slice(0, PIN_LEN);
+    });
+    return [el("label", { "for": id, text: label }), input];
+  }
+
+  var PIN_LEN = 6; // keep in step with PIN_LENGTH in server/app.py
+  var dialog = null;
+
+  function openSettings(user, nameEl) {
+    if (dialog) dialog.remove();
+    dialog = el("dialog", { className: "settings", "aria-labelledby": "settings-title" });
+    var title = el("p", { id: "settings-title", className: "settings-title", text: "Settings" });
+    var body = el("div", { className: "settings-body" });
+    var msg = el("p", { className: "settings-msg", role: "status", "aria-live": "polite" });
+    dialog.append(title, body, msg);
+    document.body.append(dialog);
+    dialog.addEventListener("close", function () { dialog.remove(); dialog = null; });
+
+    function say(text, good) {
+      msg.textContent = text || "";
+      msg.classList.toggle("good", !!good);
+    }
+
+    function menu(note) {
+      title.textContent = "Settings";
+      say(note, true);
+      var nameBtn = el("button", { type: "button", text: "Change screen name" });
+      var pinBtn = el("button", { type: "button", text: "Change PIN" });
+      var close = el("button", { type: "button", className: "quiet", text: "Close" });
+      nameBtn.addEventListener("click", nameView);
+      pinBtn.addEventListener("click", pinView);
+      close.addEventListener("click", function () { dialog.close(); });
+      body.replaceChildren(el("div", { className: "settings-menu" }, [nameBtn, pinBtn, close]));
+      nameBtn.focus();
+    }
+
+    function backButton() {
+      var back = el("button", { type: "button", className: "quiet", text: "Back" });
+      back.addEventListener("click", function () { menu(); });
+      return back;
+    }
+
+    function busy(form, on) {
+      form.querySelectorAll("button, input").forEach(function (b) { b.disabled = on; });
+    }
+
+    function nameView() {
+      title.textContent = "Change screen name";
+      say("");
+      var waitUntil = user.nameChangeAfter;
+      if (waitUntil && waitUntil * 1000 > Date.now()) {
+        body.replaceChildren(el("div", { className: "pin-login" }, [
+          el("p", { className: "hint", text: "You can only change your screen name once every 14 days." }),
+          el("p", { className: "hint" }, ["You can change it again on ",
+            el("strong", { text: dayText(waitUntil) }), "."]),
+          backButton()
+        ]));
+        return;
+      }
+      var input = el("input", {
+        id: "settings-name", type: "text", autocomplete: "off", autocapitalize: "off",
+        spellcheck: "false", maxlength: "20", required: ""
+      });
+      input.value = user.name;
+      var save = el("button", { type: "submit", text: "Save" });
+      var form = el("form", { className: "pin-login", novalidate: "" }, [
+        el("label", { "for": "settings-name", text: "New screen name" }),
+        input,
+        el("p", { className: "hint", text: "This is the name everyone else sees. 3–20 letters, numbers, - or _." }),
+        el("p", { className: "hint" }, ["You still log in with ",
+          el("strong", { text: user.username }), ". After you change it, you have to wait ",
+          el("strong", { text: "14 days" }), " to change it again."]),
+        save,
+        backButton()
+      ]);
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var name = input.value.trim();
+        if (!/^[A-Za-z0-9_-]{3,20}$/.test(name)) {
+          say("Screen names are 3–20 letters, numbers, - or _ (no spaces).");
+          input.focus();
+          return;
+        }
+        if (name === user.name) { say("That's already your screen name."); input.focus(); return; }
+        busy(form, true);
+        say("Saving…");
+        post("/api/me/screen-name", { screenName: name }).then(function (data) {
+          user.name = data.user.name;
+          user.nameChangeAfter = data.user.nameChangeAfter;
+          nameEl.textContent = user.name;
+          nameEl.title = "Logged in as " + user.name;
+          menu("Your screen name is now " + user.name + ".");
+        }, function (err) {
+          busy(form, false);
+          say(err.message);
+          input.select();
+        });
+      });
+      body.replaceChildren(form);
+      input.select();
+    }
+
+    function pinView() {
+      title.textContent = "Change PIN";
+      say("");
+      var current = pinField("settings-pin-current", "Current PIN", "current-password");
+      var fresh = pinField("settings-pin-new", "New PIN", "new-password");
+      var again = pinField("settings-pin-again", "New PIN again", "new-password");
+      var form = el("form", { className: "pin-login", novalidate: "" }, [].concat(
+        current, fresh, again,
+        [el("p", { className: "hint", text: "Logs you out on every other computer. This one stays logged in." }),
+         el("button", { type: "submit", text: "Save" }),
+         backButton()]));
+      var c = current[1], f = fresh[1], a = again[1];
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (c.value.length !== PIN_LEN) { say("Enter your current " + PIN_LEN + "-digit PIN."); c.focus(); return; }
+        if (f.value.length !== PIN_LEN) { say("Your new PIN needs to be " + PIN_LEN + " digits."); f.focus(); return; }
+        if (f.value !== a.value) { say("The new PINs don't match."); a.value = ""; a.focus(); return; }
+        busy(form, true);
+        say("Saving…");
+        post("/api/me/pin", { current: c.value, pin: f.value }).then(function () {
+          menu("Your PIN is changed. Use the new one next time you log in.");
+        }, function (err) {
+          busy(form, false);
+          say(err.message);
+          if (/current/i.test(err.message)) { c.value = ""; c.focus(); }
+          else { f.value = ""; a.value = ""; f.focus(); }
+        });
+      });
+      body.replaceChildren(form);
+      c.focus();
+    }
+
+    menu();
+    dialog.showModal();
   }
 
   fetch("/api/me", { credentials: "same-origin" }).then(function (res) {

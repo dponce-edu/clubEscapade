@@ -45,6 +45,9 @@ MAX_SAVES_BODY = 2 * 1024 * 1024        # one upload
 MAX_SAVE_KEY = 300                      # one save's name
 MAX_SAVE_VALUE = 512 * 1024             # one save
 MAX_SAVES_TOTAL = 10 * 1024 * 1024      # everything one user has saved
+# Students can change their screen name in Settings (account.js) once per
+# this long. Picking one when they join doesn't count.
+NAME_CHANGE_SECONDS = 14 * 24 * 3600
 USERNAME_RE = re.compile(r"[A-Za-z0-9_-]{3,20}")
 PIN_LENGTH = 6  # log-ins use a 6-digit PIN; keep in step with PIN_LENGTH in pinpad.js
 PIN_RE = re.compile(r"[0-9]{%d}" % PIN_LENGTH)
@@ -78,7 +81,8 @@ CREATE TABLE IF NOT EXISTS users (
     professor TEXT NOT NULL DEFAULT '',        -- homeroom teacher, e.g. Torres; '' = none
     another_game_clicks INTEGER NOT NULL DEFAULT 0, -- lifetime "Another Game?" presses
     comments_posted INTEGER NOT NULL DEFAULT 0,     -- lifetime comments (deleting doesn't lower it)
-    games_rated INTEGER NOT NULL DEFAULT 0          -- games they've given stars to
+    games_rated INTEGER NOT NULL DEFAULT 0,         -- games they've given stars to
+    name_changed INTEGER NOT NULL DEFAULT 0         -- when they last changed their screen name in Settings
 );
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
@@ -189,6 +193,8 @@ def init_db():
         con.execute("ALTER TABLE users ADD COLUMN games_rated INTEGER NOT NULL DEFAULT 0")
         con.execute("UPDATE users SET games_rated = "
                     "(SELECT COUNT(*) FROM ratings r WHERE r.user_id = users.id)")
+    if "name_changed" not in columns:
+        con.execute("ALTER TABLE users ADD COLUMN name_changed INTEGER NOT NULL DEFAULT 0")
     con.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_by_invite ON users(invite_code)")
     con.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_by_screen_name "
                 "ON users(screen_name COLLATE NOCASE)")
@@ -732,6 +738,8 @@ ROUTES = [
     ("GET", r"/api/auth-check", "auth_check"),
     ("POST", r"/api/login", "login"),
     ("POST", r"/api/logout", "logout"),
+    ("POST", r"/api/me/screen-name", "my_screen_name"),
+    ("POST", r"/api/me/pin", "my_pin"),
     ("GET", r"/api/ratings", "all_ratings"),
     ("GET", r"/api/games/" + GAME_ID, "game"),
     ("POST", r"/api/games/" + GAME_ID + r"/comments", "add_comment"),
@@ -1121,6 +1129,54 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         user = con.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
         return 200, {"user": public_user(user)}
 
+    # -- API: Settings (the gear in the account box, account.js)
+
+    def api_my_screen_name(self, con):
+        """Body: {"screenName"}. Changes the name everyone else sees, at most
+        once every NAME_CHANGE_SECONDS. The log-in username stays the same."""
+        user = self.require_user(con, "Log in first.")
+        name = self.json_body().get("screenName")
+        wait_until = name_change_after(user)
+        need(not wait_until, 429,
+             "You can change your screen name again on %s." % day_text(wait_until))
+        need(name != shown_name(user), 400, "That's already your screen name.")
+        self.check_screen_name(con, name, user["id"])
+        try:
+            con.execute("UPDATE users SET screen_name = ?, name_changed = ? WHERE id = ?",
+                        (name, int(time.time()), user["id"]))
+        except sqlite3.IntegrityError:
+            raise ApiError(409, "Someone already has that screen name. Try another.")
+        user = con.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        return 200, {"user": public_user(user)}
+
+    def change_own_pin(self, con, user):
+        """Body: {"current": PIN, "pin": new PIN}. Changes this person's own
+        PIN and logs them out everywhere else; this browser stays logged in."""
+        data = self.json_body()
+        current, pin = data.get("current"), data.get("pin")
+        need(isinstance(current, str) and PIN_RE.fullmatch(current), 400,
+             "Enter your current %d-digit PIN." % PIN_LENGTH)
+        need(isinstance(pin, str) and PIN_RE.fullmatch(pin), 400,
+             "Your new PIN needs to be %d digits." % PIN_LENGTH)
+        # Same wrong-PIN limit as logging in, so this can't be used to guess.
+        fail_key = "loginfail-user:" + user["username"].lower()
+        need(LIMITS.allowed(fail_key, PIN_FAILS_PER_USER, 900), 429,
+             "Too many wrong PINs. Wait 15 minutes and try again.")
+        if not check_password(current, user["password"]):
+            LIMITS.add(fail_key)
+            raise ApiError(401, "That isn't your current PIN.")
+        need(pin != current, 400, "That's the PIN you have now. Pick a different one.")
+        con.execute("UPDATE users SET password = ? WHERE id = ?", (hash_password(pin), user["id"]))
+        con.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+                    (user["id"], token_hash(self.session_token())))
+
+    def api_my_pin(self, con):
+        user = self.require_user(con, "Log in first.")
+        self.change_own_pin(con, user)
+        if user["is_admin"]:
+            log_admin(con, user, "Changed their own PIN")
+        return 200, {"ok": True}
+
     def api_logout(self, con):
         token = self.session_token()
         if token:
@@ -1457,26 +1513,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return 200, {"professor": professor, "students": count}
 
     def api_admin_my_pin(self, con):
-        """Body: {"current": PIN, "pin": new PIN}. Changes the admin's own PIN
-        and logs them out everywhere else; this browser stays logged in."""
+        """Same as api_my_pin; kept for the admin page's "Change my PIN"."""
         admin = self.require_admin(con)
-        data = self.json_body()
-        current, pin = data.get("current"), data.get("pin")
-        need(isinstance(current, str) and PIN_RE.fullmatch(current), 400,
-             "Enter your current %d-digit PIN." % PIN_LENGTH)
-        need(isinstance(pin, str) and PIN_RE.fullmatch(pin), 400,
-             "Your new PIN needs to be %d digits." % PIN_LENGTH)
-        # Same wrong-PIN limit as logging in, so this can't be used to guess.
-        fail_key = "loginfail-user:" + admin["username"].lower()
-        need(LIMITS.allowed(fail_key, PIN_FAILS_PER_USER, 900), 429,
-             "Too many wrong PINs. Wait 15 minutes and try again.")
-        if not check_password(current, admin["password"]):
-            LIMITS.add(fail_key)
-            raise ApiError(401, "That isn't your current PIN.")
-        need(pin != current, 400, "That's the PIN you have now. Pick a different one.")
-        con.execute("UPDATE users SET password = ? WHERE id = ?", (hash_password(pin), admin["id"]))
-        con.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
-                    (admin["id"], token_hash(self.session_token())))
+        self.change_own_pin(con, admin)
         log_admin(con, admin, "Changed their own PIN")
         return 200, {"ok": True}
 
@@ -1695,7 +1734,20 @@ def token_hash(token):
 def public_user(row):
     if row is None:
         return None
-    return {"name": shown_name(row), "username": row["username"], "admin": bool(row["is_admin"])}
+    return {"name": shown_name(row), "username": row["username"], "admin": bool(row["is_admin"]),
+            "nameChangeAfter": name_change_after(row)}
+
+
+def name_change_after(row):
+    """When this person may next change their screen name, or 0 for now."""
+    after = (row["name_changed"] or 0) + NAME_CHANGE_SECONDS
+    return after if row["name_changed"] and after > time.time() else 0
+
+
+def day_text(ts):
+    """'Fri Nov 28' (the server's time zone)."""
+    t = time.localtime(ts)
+    return time.strftime("%a %b ", t) + str(t.tm_mday)
 
 
 def rating_summary(con, game, user):
