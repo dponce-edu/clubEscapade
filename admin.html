@@ -366,6 +366,8 @@
         flag.className = "flagged";
         flag.textContent = "⚑ " + plural(c.reports, "report");
         meta.append(game, " · ", who, whoAccount + " · " + ago(c.created) + " · ", flag);
+        meta.append(c.hidden ? " · hidden from students until you decide"
+                             : " · still up (you put it back up before)");
         if (c.banned) meta.append(" · banned");
         else if (c.timeoutUntil) meta.append(" · timed out");
 
@@ -385,10 +387,11 @@
               }).catch(fail);
             });
           }), " · ",
-          linkButton("Dismiss reports", function (b) {
-            twoStep(b, "Keep the comment?", function () {
+          linkButton(c.hidden ? "Dismiss reports and put it back up" : "Dismiss reports", function (b) {
+            twoStep(b, c.hidden ? "Put it back up?" : "Keep the comment?", function () {
               api("POST", "/api/admin/comments/" + c.id + "/clear-reports").then(function () {
-                say("Reports dismissed. The comment stays up.");
+                say(c.hidden ? "Reports dismissed. The comment is back up for everyone."
+                             : "Reports dismissed. The comment stays up.");
                 loadLog();
                 return loadReports();
               }).catch(fail);
@@ -435,6 +438,12 @@
         }
         if (c.banned) meta.append(" · banned");
         else if (c.timeoutUntil) meta.append(" · timed out");
+        if (c.hidden && !c.deleted) {
+          var held = document.createElement("span");
+          held.className = "flagged";
+          held.textContent = "Hidden for review";
+          meta.append(" · ", held);
+        }
         if (c.deleted) {
           li.className = "deleted";
           var gone = document.createElement("span");

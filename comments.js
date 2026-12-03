@@ -1,6 +1,11 @@
 // Ratings, comments and log-in on the game page.
 // Talks to server/app.py at /api/. If the API isn't there (for example on
 // GitHub Pages, which only serves files) the section stays hidden.
+//
+// The comment list checks the server every 10 seconds while the page is
+// showing, so a comment that's deleted, or hidden because someone reported
+// it, disappears from everyone's screen without a reload (and new ones
+// appear).
 (function () {
   var section = document.getElementById("community");
   var gameId = new URLSearchParams(location.search).get("game");
@@ -178,6 +183,17 @@
         flag.textContent = "⚑ " + c.reports + " report" + (c.reports === 1 ? "" : "s");
         meta.append(" · ", flag);
       }
+      // Reported and waiting for a teacher. Only its author and admins get
+      // these; everyone else doesn't see the comment at all.
+      if (c.hidden) {
+        li.className = "pending";
+        var note = document.createElement("span");
+        note.className = "flagged";
+        note.textContent = state.user && state.user.admin
+          ? "Hidden from students until reviewed"
+          : "Hidden until a teacher reviews it";
+        meta.append(" · ", note);
+      }
       var body = document.createElement("p");
       body.className = "body";
       body.textContent = c.body; // plain text only, never HTML
@@ -209,10 +225,15 @@
   function confirmReport(comment, button) {
     if (button.dataset.armed) {
       button.disabled = true;
-      api("POST", "/api/comments/" + comment.id + "/report").then(function () {
-        comment.reported = true;
+      api("POST", "/api/comments/" + comment.id + "/report").then(function (data) {
+        if (data.hidden && !(state.user && state.user.admin)) {
+          state.comments = state.comments.filter(function (c) { return c.id !== comment.id; });
+          say("Thanks. It's hidden until a teacher takes a look.");
+        } else {
+          comment.reported = true;
+          say("Thanks. A teacher will take a look.");
+        }
         renderComments();
-        say("Thanks. A teacher will take a look.");
       }, function (err) {
         button.disabled = false;
         fail(err);
@@ -260,6 +281,25 @@
     });
   }
 
+  // Every 10 seconds: fetch the comments again and redraw only if something
+  // changed. Skipped while the tab is in the background, and while a
+  // "Really delete?" / "Report this comment?" button is waiting for its
+  // second click, so a redraw doesn't undo it.
+  var CHECK_EVERY = 10000;
+  function sameComments(a, b) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+  function checkComments() {
+    if (document.visibilityState === "hidden") return;
+    if (el.list.querySelector("[data-armed]")) return;
+    api("GET", "/api/games/" + gameId).then(function (data) {
+      if (el.list.querySelector("[data-armed]")) return;
+      if (sameComments(data.comments, state.comments)) return;
+      state.comments = data.comments;
+      renderComments();
+    }, function () {}); // server blip: try again next time
+  }
+
   Promise.all([api("GET", "/api/me"), refresh()]).then(function (results) {
     state.user = results[0].user;
     renderAccount();
@@ -269,6 +309,8 @@
     section.hidden = false;
     var bar = document.getElementById("rating-bar");
     if (bar) bar.hidden = false;
+    setInterval(checkComments, CHECK_EVERY);
+    document.addEventListener("visibilitychange", checkComments);
   }, function () {
     // No API here (or unknown game): leave the section hidden.
   });

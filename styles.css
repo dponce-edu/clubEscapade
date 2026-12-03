@@ -681,6 +681,8 @@ dialog.settings { font-size: 20px; width: min(92vw, 24rem); }
   padding: .6rem .9rem;
 }
 .comments li.empty { color: var(--muted); }
+/* Reported, waiting for review: only its author and admins see it (comments.js). */
+.comments li.pending { border-style: dashed; border-color: #ff6666; }
 .comments .meta { color: var(--muted); font-size: .9rem; }
 .comments .meta strong { color: var(--ink); }
 .comments .flagged { color: #ff6666; font-weight: 600; }

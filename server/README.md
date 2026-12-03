@@ -104,7 +104,7 @@ Run these with `sudo -u clubescapade python3 /srv/club-escapade/site/server/app.
 | `delete-user NAME` | Deletes the account for good, with its ratings, saves, unlocks and play time, and logs them out. Its comments come off the site but stay under Recent comments for admins. Asks you to type the username to confirm (`--yes` skips that). To keep someone off the site without losing anything, use `ban` instead |
 | `reset-pin NAME` | Gives them a new random PIN and logs them out everywhere. Add `--choose` to type one yourself |
 | *(admin page)* **Reset a student's PIN** / **Change my PIN** | The same reset for students (random, or one you type), shown once on screen and never logged. Admins change their own PIN there too, after typing their current one; that logs them out on other computers |
-| `clear-reports ID` | Keeps a reported comment and drops its reports |
+| `clear-reports ID` | Keeps a reported comment: drops its reports and puts it back up |
 | `reset-unlocks NAME` | Hides all their games behind the "?" again. Add `--game ID` for just one |
 | `clear-saves NAME` | Deletes all of someone's game saves. Add `--game ID` for just one game |
 
@@ -149,10 +149,17 @@ once. If they try to log in, they see when the timeout ends, in the Pi's time
 zone (set it with `sudo raspi-config` → Localisation if the times look off).
 Their comments stay up. Admins can't be timed out.
 
-**Reports:** logged-in users can report anyone else's comment, once each. Reported
-comments stay up until you act. Admins see a red "⚑ N reports" on them on the
-site, and `list-comments --reported` lists them on the Pi. Then delete the
-comment, ban its author, or `clear-reports` if it's fine.
+**Reports:** logged-in users can report anyone else's comment, once each. A
+reported comment is hidden from students at once (its author still sees it,
+marked "Hidden until a teacher reviews it") until you review it. Admins see it
+on the site with a red "⚑ N reports", it's listed under Reported comments,
+and `list-comments --reported` lists it on the Pi. Then delete the comment,
+ban its author, or dismiss the reports (`clear-reports`) if it's fine, which
+puts it back up. A comment you've put back up isn't hidden again by later
+reports; they still show up under Reported comments.
+
+Open game pages check for changes every 10 seconds, so a deleted or hidden
+comment disappears from every student's screen without a reload.
 
 **Update the site** after pushing changes to GitHub:
 ```sh
@@ -230,7 +237,7 @@ Clean up older comments with
 | PINs | Exactly 6 digits, stored as scrypt hashes. To change the length, edit `PIN_LENGTH` in both `server/app.py` and `login.html` |
 | Sessions | 30 days, in an HttpOnly cookie |
 | Wrong PINs | 5 per 15 minutes per username, then that name is locked for the rest of the 15 minutes. 100 per 15 minutes per IP address, set high because a school usually shares one |
-| Comments | 1,000 characters; 5 a minute and 50 a day per user |
+| Comments | 1,000 characters; 3 per 10 minutes and 50 a day per student (admins aren't limited). The 10-minute limit counts deleted comments too, and holds across server restarts. Change it with `COMMENTS_PER_WINDOW` and `COMMENT_WINDOW` in `server/app.py` |
 | Rating changes | 30 a minute per user |
 | Game saves | 512 KB per save, 10 MB per user in all |
 

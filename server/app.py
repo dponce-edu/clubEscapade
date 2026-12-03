@@ -42,6 +42,12 @@ COOKIE = "ce_session"
 SESSION_SECONDS = 30 * 24 * 3600
 MAX_BODY = 4096
 MAX_COMMENT = 1000
+# Each student can post at most COMMENTS_PER_WINDOW comments in any
+# COMMENT_WINDOW seconds. Counted from the database, deleted comments
+# included, so restarting the server or deleting a comment doesn't free a
+# slot. Admins aren't limited.
+COMMENTS_PER_WINDOW = 3
+COMMENT_WINDOW = 10 * 60
 # Flash game saves (see saves.js). A typical save is a few KB.
 MAX_SAVES_BODY = 2 * 1024 * 1024        # one upload
 MAX_SAVE_KEY = 300                      # one save's name
@@ -91,12 +97,16 @@ CREATE TABLE IF NOT EXISTS sessions (
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     expires    INTEGER NOT NULL
 );
+-- A comment with any reports is hidden from everyone but its author and
+-- admins until an admin reviews it. Dismissing the reports sets reviewed,
+-- and after that new reports still reach admins but don't hide it again.
 CREATE TABLE IF NOT EXISTS comments (
     id       INTEGER PRIMARY KEY,
     game     TEXT NOT NULL,
     user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     body     TEXT NOT NULL,
-    created  INTEGER NOT NULL
+    created  INTEGER NOT NULL,
+    reviewed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS comments_by_game ON comments(game, id);
 CREATE TABLE IF NOT EXISTS ratings (
@@ -215,6 +225,8 @@ def init_db():
                     "(SELECT COUNT(*) FROM ratings r WHERE r.user_id = users.id)")
     if "name_changed" not in columns:
         con.execute("ALTER TABLE users ADD COLUMN name_changed INTEGER NOT NULL DEFAULT 0")
+    if "reviewed" not in [r["name"] for r in con.execute("PRAGMA table_info(comments)")]:
+        con.execute("ALTER TABLE comments ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0")
     con.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_by_invite ON users(invite_code)")
     con.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_by_screen_name "
                 "ON users(screen_name COLLATE NOCASE)")
@@ -579,6 +591,11 @@ def game_title(gid):
     games = dict(_games_in(PUBLIC_LIST))
     games.update(_games_in(HIDDEN_LIST))
     return games[gid]["title"] if gid in games else gid
+
+
+# SQL, on comments c: is this comment hidden while it waits for review?
+HIDDEN_SQL = ("(c.reviewed = 0 AND EXISTS (SELECT 1 FROM reports r "
+              "WHERE r.comment_id = c.id))")
 
 
 def delete_comments(con, where, params, how):
@@ -1254,13 +1271,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def api_game(self, con, game):
         user = self.require_user(con, "Log in first.")
         self.check_game(game, user)
+        # Reported comments waiting for review: only their author and admins
+        # see them (see HIDDEN_SQL).
         rows = con.execute(
             "SELECT c.id, c.body, c.created, c.user_id, u.username, u.screen_name, "
             "(SELECT COUNT(*) FROM reports r WHERE r.comment_id = c.id) AS reports, "
-            "EXISTS (SELECT 1 FROM reports r WHERE r.comment_id = c.id AND r.user_id = ?) AS mine "
+            "EXISTS (SELECT 1 FROM reports r WHERE r.comment_id = c.id AND r.user_id = ?) AS mine, "
+            + HIDDEN_SQL + " AS hidden "
             "FROM comments c JOIN users u ON u.id = c.user_id "
-            "WHERE c.game = ? AND u.banned = 0 ORDER BY c.id DESC LIMIT 200",
-            (user["id"] if user else 0, game)).fetchall()
+            "WHERE c.game = ? AND u.banned = 0 AND (NOT " + HIDDEN_SQL + " OR c.user_id = ? OR ?) "
+            "ORDER BY c.id DESC LIMIT 200",
+            (user["id"], game, user["id"], 1 if user["is_admin"] else 0)).fetchall()
         comments = []
         for r in rows:
             own = bool(user and user["id"] == r["user_id"])
@@ -1272,6 +1293,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 "canDelete": bool(own or (user and user["is_admin"])),
                 "canReport": bool(user and not own),
                 "reported": bool(r["mine"]),
+                "hidden": bool(r["hidden"]),  # only ever true for its author and admins
             }
             if user and user["is_admin"]:
                 c["reports"] = r["reports"]  # only admins see how many
@@ -1290,13 +1312,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
              "Comments can be up to %d characters." % MAX_COMMENT)
         need(not has_blocked_word(body), 400,
              "Please keep it clean. Your comment has a word that isn't allowed here.")
-        uid = str(user["id"])
-        need(LIMITS.allowed("comment-min:" + uid, 5, 60) and
-             LIMITS.allowed("comment-day:" + uid, 50, 86400), 429,
-             "You're commenting too fast. Take a breather.")
-        LIMITS.add("comment-min:" + uid)
-        LIMITS.add("comment-day:" + uid)
         now = int(time.time())
+        if not user["is_admin"]:
+            self.check_comment_window(con, user, now)
+            uid = str(user["id"])
+            need(LIMITS.allowed("comment-day:" + uid, 50, 86400), 429,
+                 "You've posted a lot of comments today. Try again tomorrow.")
+            LIMITS.add("comment-day:" + uid)
         cur = con.execute(
             "INSERT INTO comments (game, user_id, body, created) VALUES (?, ?, ?, ?)",
             (game, user["id"], body, now))
@@ -1305,6 +1327,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return 201, {"comment": {"id": cur.lastrowid, "user": shown_name(user),
                                  "body": body, "created": now, "canDelete": True},
                      "earned": newly_revealed(user, "comments_posted", posted)}
+
+    def check_comment_window(self, con, user, now):
+        """At most COMMENTS_PER_WINDOW comments in the last COMMENT_WINDOW
+        seconds, counting ones since deleted."""
+        since = now - COMMENT_WINDOW
+        times = [r[0] for r in con.execute(
+            "SELECT created FROM comments WHERE user_id = ? AND created > ? "
+            "UNION ALL SELECT created FROM deleted_comments WHERE user_id = ? AND created > ? "
+            "ORDER BY created DESC LIMIT ?",
+            (user["id"], since, user["id"], since, COMMENTS_PER_WINDOW))]
+        if len(times) < COMMENTS_PER_WINDOW:
+            return
+        # The oldest of those leaves the window first.
+        minutes = max(1, -(-(times[-1] + COMMENT_WINDOW - now) // 60))
+        raise ApiError(429, "You can post %d comments every %d minutes. Try again in %d minute%s."
+                       % (COMMENTS_PER_WINDOW, COMMENT_WINDOW // 60, minutes,
+                          "" if minutes == 1 else "s"))
 
     def api_rate(self, con, game):
         user = self.require_user(con, "Log in to rate games.")
@@ -1355,7 +1394,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
              "You've sent a lot of reports. Try again later.")
         con.execute("INSERT OR IGNORE INTO reports (comment_id, user_id, created) "
                     "VALUES (?, ?, ?)", (int(comment_id), user["id"], int(time.time())))
-        return 200, {"reported": int(comment_id)}
+        hidden = con.execute("SELECT " + HIDDEN_SQL + " FROM comments c WHERE c.id = ?",
+                             (int(comment_id),)).fetchone()[0]
+        return 200, {"reported": int(comment_id), "hidden": bool(hidden)}
 
     # -- API: admin tools page
 
@@ -1363,7 +1404,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.require_admin(con)
         rows = con.execute(
             "SELECT c.id, c.game, c.body, c.created, u.username, u.screen_name, u.proper_name, "
-            "u.banned, u.timeout_until, COUNT(r.user_id) AS reports, MAX(r.created) AS last_report "
+            "u.banned, u.timeout_until, c.reviewed, COUNT(r.user_id) AS reports, "
+            "MAX(r.created) AS last_report "
             "FROM comments c JOIN users u ON u.id = c.user_id "
             "JOIN reports r ON r.comment_id = c.id "
             "GROUP BY c.id ORDER BY reports DESC, last_report DESC").fetchall()
@@ -1373,6 +1415,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             "adminName": admin_name(r),
             "body": r["body"],
             "created": r["created"], "reports": r["reports"], "lastReport": r["last_report"],
+            "hidden": not r["reviewed"],  # waiting for review; see HIDDEN_SQL
             "banned": bool(r["banned"]),
             "timeoutUntil": r["timeout_until"] if r["timeout_until"] > now else None,
         } for r in rows]}
@@ -1383,12 +1426,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         "SELECT c.id AS id, c.game AS game, c.body AS body, c.created AS created, u.username, u.screen_name, u.proper_name, "
         "u.banned, u.timeout_until, "
         "(SELECT COUNT(*) FROM reports r WHERE r.comment_id = c.id) AS reports, "
-        "NULL AS deleted, NULL AS deleted_how "
+        + HIDDEN_SQL + " AS hidden, NULL AS deleted, NULL AS deleted_how "
         "FROM comments c JOIN users u ON u.id = c.user_id "
         "UNION ALL "
         "SELECT d.comment_id, d.game, d.body, d.created, d.username, d.screen_name, "
         "COALESCE(NULLIF(u.proper_name, ''), d.proper_name), "
-        "COALESCE(u.banned, 0), COALESCE(u.timeout_until, 0), d.reports, d.deleted, d.deleted_how "
+        "COALESCE(u.banned, 0), COALESCE(u.timeout_until, 0), d.reports, 0, d.deleted, d.deleted_how "
         "FROM deleted_comments d LEFT JOIN users u ON u.id = d.user_id "
         "ORDER BY created DESC, id DESC")
 
@@ -1402,7 +1445,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             "adminName": admin_name(r), "body": r["body"], "created": r["created"],
             "reports": r["reports"], "banned": bool(r["banned"]),
             "timeoutUntil": r["timeout_until"] if r["timeout_until"] > now else None,
-            "deleted": r["deleted"], "deletedHow": r["deleted_how"],
+            "hidden": bool(r["hidden"]), "deleted": r["deleted"], "deletedHow": r["deleted_how"],
         } for r in rows]}
 
     def api_admin_comments_csv(self, con):
@@ -1415,13 +1458,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         out.write("\ufeff")  # so Excel reads accents and emoji as UTF-8
         w = csv.writer(out)
         w.writerow(["Comment ID", "Posted", "Game", "Game ID", "Proper name", "Screen name",
-                    "Username", "Comment", "Reports", "Deleted", "Deleted how"])
+                    "Username", "Comment", "Reports", "Hidden for review", "Deleted", "Deleted how"])
         for r in con.execute(self.ADMIN_COMMENTS_SQL):
             w.writerow([r["id"],
                         time.strftime("%Y-%m-%d %H:%M", time.localtime(r["created"])),
                         spreadsheet_safe(games[r["game"]]["title"] if r["game"] in games else r["game"]),
                         r["game"], spreadsheet_safe(r["proper_name"]), spreadsheet_safe(shown_name(r)),
                         spreadsheet_safe(r["username"]), spreadsheet_safe(r["body"]), r["reports"],
+                        "Yes" if r["hidden"] else "",
                         time.strftime("%Y-%m-%d %H:%M", time.localtime(r["deleted"]))
                         if r["deleted"] else "", r["deleted_how"] or ""])
         name = "club-escapade-comments-%s.csv" % time.strftime("%Y-%m-%d")
@@ -1432,9 +1476,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         info = con.execute("SELECT c.game, u.* FROM comments c JOIN users u ON u.id = c.user_id "
                            "WHERE c.id = ?", (int(comment_id),)).fetchone()
         if info:
-            log_admin(con, admin, "Dismissed reports on %s's comment on %s (kept it)"
+            log_admin(con, admin, "Dismissed reports on %s's comment on %s (put it back up)"
                       % (admin_name(info), game_title(info["game"])))
         con.execute("DELETE FROM reports WHERE comment_id = ?", (int(comment_id),))
+        con.execute("UPDATE comments SET reviewed = 1 WHERE id = ?", (int(comment_id),))
         return 200, {"cleared": int(comment_id)}
 
     def api_admin_users(self, con):
@@ -1830,9 +1875,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def log_request(self, code="-", size="-"):
         # Every logged-in page asks /api/me every few seconds to notice a
-        # timeout or log-out (account.js). Leave the ordinary answers out of
+        # timeout or log-out (account.js), and game pages fetch their comments
+        # every 10 seconds (comments.js). Leave the ordinary answers out of
         # the log, or they'd drown everything else.
-        if str(code) == "200" and self.path.split("?", 1)[0] == "/api/me":
+        path = self.path.split("?", 1)[0]
+        if str(code) == "200" and self.command == "GET" and (
+                path == "/api/me" or re.fullmatch(r"/api/games/" + GAME_ID, path)):
             return
         super().log_request(code, size)
 
@@ -2115,6 +2163,8 @@ def cmd_clear_reports(args):
     init_db()
     con = connect()
     cur = con.execute("DELETE FROM reports WHERE comment_id = ?", (args.id,))
+    # Reviewed: back up for everyone, and new reports won't hide it again.
+    con.execute("UPDATE comments SET reviewed = 1 WHERE id = ?", (args.id,))
     con.commit()
     print("Cleared %d report%s on comment %d." % (cur.rowcount, "" if cur.rowcount == 1 else "s", args.id))
 
