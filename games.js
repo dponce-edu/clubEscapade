@@ -189,6 +189,12 @@ window.GAMES = [
     blurb: "More bouncy, cheesy platforming."
   },
   {
+    id: "cheese-quest",
+    title: "Cheese Quest",
+    file: "games/cheese-quest.swf",
+    blurb: "A quest for cheese."
+  },
+  {
     id: "chronotron",
     title: "Chronotron",
     file: "games/chronotron.swf",
@@ -260,6 +266,12 @@ window.GAMES = [
     title: "Dress Up Bee",
     file: "games/dress-up-bee.swf",
     blurb: "Pick outfits and accessories for Bee. By Raimyu."
+  },
+  {
+    id: "flash-chess-3",
+    title: "Flash Chess 3",
+    file: "games/flash-chess-3.swf",
+    blurb: "Chess against the computer."
   },
   {
     id: "jawbreaker",
@@ -600,6 +612,12 @@ window.GAMES = [
     blurb: "Deal with the bugs before they take over."
   },
   {
+    id: "pinball-adventure",
+    title: "The Pinball Adventure",
+    file: "games/pinball-adventure.swf",
+    blurb: "Flip, bounce and rack up the points."
+  },
+  {
     id: "pizzatron-3000",
     title: "Pizzatron 3000",
     file: "games/pizzatron-3000.swf",
@@ -880,12 +898,5 @@ window.GAMES = [
     title: "Yin Yang",
     file: "games/yin-yang/yin-yang.swf",
     blurb: "Light and dark, two worlds at once."
-  },
-  {
-    id: "zombotron",
-    title: "Zombotron",
-    file: "games/zombotron.swf",
-    blurb: "Blast your way through a planet overrun by zombies and robots.",
-    scaleToFit: true // switches Flash scaling off, like Gravity Guy
   }
 ];
