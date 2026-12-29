@@ -165,6 +165,13 @@ window.GAMES = [
     blurb: "Punch, shoot and lasso your way across the Wild West."
   },
   {
+    id: "canabalt",
+    title: "Canabalt",
+    file: "games/canabalt.swf",
+    blurb: "Run across rooftops as the city falls apart.",
+    scaleToFit: true // switches Flash scaling off and draws in the top-left corner otherwise
+  },
+  {
     id: "cart-surfer",
     title: "Cart Surfer",
     file: "games/cart-surfer.swf",
@@ -351,6 +358,12 @@ window.GAMES = [
     blurb: "Tap to flap through the pipes. Don't hit them."
   },
   {
+    id: "flight",
+    title: "Flight",
+    file: "games/flight.swf",
+    blurb: "Throw a paper plane as far as it will go."
+  },
+  {
     id: "gold-miner",
     title: "Gold Miner",
     file: "games/gold-miner.swf",
@@ -441,6 +454,12 @@ window.GAMES = [
     title: "Line Rider 2",
     file: "games/line-rider-2.swf",
     blurb: "Draw a track and watch the rider go."
+  },
+  {
+    id: "little-wheel",
+    title: "Little Wheel",
+    file: "games/little-wheel.swf",
+    blurb: "Wake up a sleeping robot town."
   },
   {
     id: "lolas-fashion-flurry",
@@ -832,6 +851,12 @@ window.GAMES = [
     title: "The World's Hardest Game 3",
     file: "games/worlds-hardest-game-3.swf",
     blurb: "The square is back. So are the dots."
+  },
+  {
+    id: "this-is-the-only-level",
+    title: "This Is the Only Level",
+    file: "games/this-is-the-only-level.swf",
+    blurb: "One level. Every time you beat it, the rules change."
   },
   {
     id: "thin-ice",
