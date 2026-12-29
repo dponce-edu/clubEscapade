@@ -321,6 +321,12 @@ window.GAMES = [
     blurb: "Fold the level to close the gaps and reach the exit."
   },
   {
+    id: "final-ninja-zero",
+    title: "Final Ninja Zero",
+    file: "games/final-ninja-zero/final-ninja-zero.swf",
+    blurb: "Sneak, swing and grapple past guards as a ninja."
+  },
+  {
     id: "fireboy-watergirl-forest-temple",
     title: "Fireboy & Watergirl: The Forest Temple",
     file: "games/fireboy-watergirl-forest-temple.swf",
