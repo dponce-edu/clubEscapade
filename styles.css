@@ -1016,3 +1016,20 @@ dialog.welcome .pin-again-title { margin-bottom: .75rem; }
   .admin-console .pt-row { grid-template-columns: minmax(0, 1fr) repeat(3, 5.5rem);
                            font-size: calc(.85rem + 5px); }
 }
+
+/* ---------- Full screen game (play.html's full screen button) ---------- */
+/* The whole page is full screen, so the moving stars stay behind it. Only the
+   game window shows, centred, as big as the screen allows at the game's
+   shape: 94px is the window's frame above, below and around the game (see
+   .bezel), 12px its left and right edges, 2rem the stars showing around it. */
+html.game-full body { padding: 1rem; justify-content: center; }
+html.game-full .site-bar,
+html.game-full .play-side,
+html.game-full .privacy-link { display: none; }
+html.game-full .wrap.wide { max-width: none; }
+html.game-full .play-layout { align-items: center; }
+html.game-full .play-layout .bezel {
+  width: min(100vw - 2rem, (100vh - 2rem - 94px) * var(--ar-num) + 12px);
+  min-width: 0;
+  transition: none;
+}

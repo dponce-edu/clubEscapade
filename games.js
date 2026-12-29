@@ -192,7 +192,8 @@ window.GAMES = [
     id: "cheese-quest",
     title: "Cheese Quest",
     file: "games/cheese-quest.swf",
-    blurb: "A quest for cheese."
+    blurb: "A quest for cheese.",
+    scaleToFit: true // switches Flash scaling off: a small 600 x 400 picture in the middle otherwise
   },
   {
     id: "chronotron",

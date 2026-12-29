@@ -33,9 +33,9 @@
             <path d="M6 0.6l3.6 0.4-0.6 3.6z"/>
           </svg>
         </button>
-        <!-- Full screen: switched off for now. Remove "hidden" to bring it back;
-             its code below still works. -->
-        <button id="full" class="win95-btn" type="button" title="Full screen" aria-label="Full screen" hidden>
+        <!-- Full screen: the whole page goes full screen with only the game
+             window showing, so the window, its border and the stars stay. -->
+        <button id="full" class="win95-btn" type="button" title="Full screen" aria-label="Full screen" aria-pressed="false">
           <svg viewBox="0 0 10 10" aria-hidden="true">
             <path d="M0 0h10v10H0zM1 2v7h8V2z"/>
           </svg>
@@ -554,9 +554,34 @@
   });
   applyMute();
 
-  document.getElementById("full").addEventListener("click", function () {
-    if (player && player.enterFullscreen) player.enterFullscreen();
-    else if (stage.requestFullscreen) stage.requestFullscreen();
+  // Full screen: the whole page goes full screen (so the stars come along) and
+  // html.game-full hides everything but the game window, which grows to fill
+  // the screen at the game's shape. Where the browser can't do real full
+  // screen (iPhone), the class alone fills the browser window instead.
+  var fullBtn = document.getElementById("full");
+  var root = document.documentElement;
+  function setFull(on) {
+    root.classList.toggle("game-full", on);
+    fullBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    fullBtn.title = on ? "Leave full screen" : "Full screen";
+  }
+  fullBtn.addEventListener("click", function () {
+    var on = !root.classList.contains("game-full");
+    if (document.fullscreenEnabled) {
+      if (on) root.requestFullscreen().catch(function () { setFull(true); });
+      else if (document.fullscreenElement) document.exitFullscreen();
+      else setFull(false);
+    } else {
+      setFull(on);
+    }
+  });
+  document.addEventListener("fullscreenchange", function () {
+    setFull(!!document.fullscreenElement);
+  });
+  // Esc leaves the fill-the-window version too (real full screen handles its own).
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !document.fullscreenElement &&
+        root.classList.contains("game-full")) setFull(false);
   });
 
   window.addEventListener("load", function () {
