@@ -285,6 +285,25 @@
     };
   }
 
+  // No links out of Shockwave games, like Ruffle's openUrlMode "deny". Director's
+  // gotoNetPage (sponsor logos, "more games", high-score pages) becomes a
+  // window.open() call in DirPlayer, and with target "_self" that would take
+  // this page away from the game. So on Shockwave pages window.open does
+  // nothing. (gotoNetPage with "javascript:" is already stopped by the site's
+  // security settings, which don't allow eval.) Flash pieces inside a
+  // Director game play in DirPlayer's own copy of Ruffle, told the same.
+  function blockShockwaveLinks() {
+    function blocked(url) {
+      console.info("Link from the game blocked:", url);
+      return null;
+    }
+    window.open = blocked;
+    try { Window.prototype.open = blocked; } catch (e) {}
+    window.dirplayer_RufflePlayer = window.dirplayer_RufflePlayer || {};
+    window.dirplayer_RufflePlayer.config = Object.assign({},
+      window.dirplayer_RufflePlayer.config, { openUrlMode: "deny" });
+  }
+
   function loadDirPlayer() {
     return new Promise(function (done) {
       var s = document.createElement("script");
@@ -776,7 +795,8 @@
         window.cloudSaves ? cloudSaves.start() : Promise.resolve(),
         unlockedHere(game.id),
         isShockwave(game) ? Promise.resolve() : sizeBeforeStart(game),
-        isShockwave(game) ? (routeSoundThroughVolume(), loadDirPlayer()) : loadRuffle(game.ruffle)
+        isShockwave(game) ? (routeSoundThroughVolume(), blockShockwaveLinks(), loadDirPlayer())
+                          : loadRuffle(game.ruffle)
       ]);
       ready.then(function (results) {
         if (results[1] === "blocked") {

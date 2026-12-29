@@ -52,7 +52,9 @@
 //          their size, so the window is 640 / 480 otherwise. Ruffle-only
 //          fields (scaleToFit, ruffle, restartOnLoad, urlRewrite, quality)
 //          do nothing here, Restart reloads the page, and saves may not carry
-//          over between computers.
+//          over between computers. Links out of the game are blocked. A game
+//          that stops with "Xtra ... not found" (see the browser console)
+//          may need a stand-in Xtra: shockwave-xtras/README.md.
 //
 // Don't rename or move a .swf once people have played it: saves are tied to its path.
 //
@@ -797,6 +799,16 @@ window.GAMES = [
     title: "Run 2",
     file: "games/run-2.swf",
     blurb: "Run, jump and flip through tunnels in space."
+  },
+  {
+    id: "runner-hd",
+    title: "Runner HD",
+    // Taken out of the Windows download (ffxRunnerHD.exe, a Director
+    // projector): the movie inside it, FFXRunnerHD_19_MX.dir, compressed
+    // like a Shockwave .dcr.
+    file: "games/runner-hd/runner-hd.dcr",
+    blurb: "On The Run, remade in HD.",
+    player: "shockwave"
   },
   {
     id: "samurai-jack",

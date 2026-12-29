@@ -195,7 +195,9 @@ run `sh server/get-dirplayer.sh` in the repo folder once on your computer and
 once on the server. It downloads a fixed version, checks it against a known
 checksum, and puts it in `vendor/dirplayer/`. To update DirPlayer, change
 `VERSION` and `SHA256` at the top of that script, run it in both places, and
-try the Shockwave games again.
+try the Shockwave games again. The script also copies in our stand-in Xtras
+from `shockwave-xtras/` (a do-nothing Joystick Xtra that Runner HD needs), so
+run it again after changing those too.
 
 **Hidden games** live in `games/hidden/`: their `.swf` files and their own
 list, `games/hidden/games.js` (same format as `games.js`; there's a template

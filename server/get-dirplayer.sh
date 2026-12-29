@@ -6,7 +6,8 @@
 #
 #   sh server/get-dirplayer.sh
 #
-# DirPlayer: https://github.com/igorlira/dirplayer-rs (GPL-3.0). To update,
+# DirPlayer: https://github.com/igorlira/dirplayer-rs (GPL-3.0). Also copies in
+# the stand-in Xtras from shockwave-xtras/. To update,
 # change VERSION and SHA256 to a newer release's dirplayer-polyfill-*.zip
 # (shasum -a 256 on the downloaded zip), then test the Shockwave games.
 set -eu
@@ -31,5 +32,8 @@ rm -rf vendor/dirplayer
 mkdir -p vendor/dirplayer
 unzip -q "$tmp/dirplayer.zip" -d vendor/dirplayer
 echo "$VERSION" > vendor/dirplayer/VERSION
+# Our own stand-in Xtras (shockwave-xtras/, e.g. joystick.wasm). DirPlayer
+# looks for an Xtra a game asks for as <name>.wasm next to itself.
+cp shockwave-xtras/*.wasm vendor/dirplayer/
 chmod -R u=rwX,go=rX vendor/dirplayer
 echo "DirPlayer $VERSION is in vendor/dirplayer/"

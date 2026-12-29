@@ -1,0 +1,22 @@
+[package]
+name = "joystick-xtra"
+version = "0.1.0"
+edition = "2024"
+description = "Stand-in Joystick Xtra for DirPlayer: answers every call as if no joystick is plugged in"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# DirPlayer's Xtra SDK, copied from dirplayer-rs commit 68376fbb (see
+# ../README.md).
+xtra-sdk = { path = "../xtra-sdk" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
