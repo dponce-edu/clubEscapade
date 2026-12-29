@@ -45,6 +45,14 @@
 //          `python3 server/app.py set-grade NAME N`. The admin page's Game
 //          settings can also change a game's maturity (that wins over this
 //          line) or disable a game for every student.
+//   player optional "shockwave" for a Shockwave (Director) game, a .dcr file:
+//          it runs in DirPlayer instead of Ruffle. DirPlayer lives in
+//          vendor/dirplayer/ (run `sh server/get-dirplayer.sh` once, here and
+//          on the server). Give these a ratio: Shockwave games don't report
+//          their size, so the window is 640 / 480 otherwise. Ruffle-only
+//          fields (scaleToFit, ruffle, restartOnLoad, urlRewrite, quality)
+//          do nothing here, Restart reloads the page, and saves may not carry
+//          over between computers.
 //
 // Don't rename or move a .swf once people have played it: saves are tied to its path.
 //
@@ -510,6 +518,14 @@ window.GAMES = [
     file: "games/off-the-rails.swf",
     blurb: "Lay down track and keep the train moving.",
     scaleToFit: true // switches Flash scaling off, like Gravity Guy
+  },
+  {
+    id: "on-the-run",
+    title: "On The Run",
+    file: "games/on-the-run/on-the-run.dcr",
+    blurb: "Race through the city and dodge the traffic.",
+    player: "shockwave",
+    ratio: "550 / 400"
   },
   {
     id: "orb",

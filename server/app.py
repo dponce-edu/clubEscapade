@@ -1082,11 +1082,13 @@ PRIVATE_PREFIXES = ("/server", "/data", "/.git", "/.gitignore")
 
 # What pages (and the Flash games inside them) may load. Games can only fetch
 # from this site and the Ruffle CDN, which stops the old ad networks and
-# trackers built into many .swf files. Keep in step with server/Caddyfile.
+# trackers built into many .swf files. blob: in connect-src: DirPlayer (the
+# Shockwave player) starts its engine from a blob: address the page makes
+# itself. Keep in step with server/Caddyfile.
 CSP = "; ".join([
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://unpkg.com",
-    "connect-src 'self' https://unpkg.com",
+    "connect-src 'self' blob: https://unpkg.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "media-src 'self' data: blob:",

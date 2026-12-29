@@ -5,3 +5,6 @@ __pycache__/
 # Game files are copied to the server separately (see server/README.md),
 # not kept in git.
 /games/
+
+# DirPlayer (Shockwave player), about 30 MB: downloaded by server/get-dirplayer.sh.
+/vendor/

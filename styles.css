@@ -402,6 +402,16 @@ a:focus-visible, button:focus-visible {
   font-family: "Courier New", Courier, monospace;
 }
 #stage ruffle-player { width: 100%; height: 100%; display: block; }
+/* Shockwave games: DirPlayer's player fills the game area too. */
+#stage [data-dirplayer-mount] { width: 100%; height: 100%; display: block; }
+/* DirPlayer puts a plain wrapper <div> inside it. Left at zero height, the
+   player never measures any room and never starts drawing. */
+#stage [data-dirplayer-mount] > div { width: 100%; height: 100%; }
+/* Once the game's size is known, play.html sets the box to exactly that size
+   and scales it to fill the window. */
+#stage .dirplayer-fitted { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+/* Play button for a locked Shockwave game (Ruffle draws its own). */
+.shockwave-play { font-size: 1.5rem; padding: .9rem 2.5rem; }
 #message {
   position: absolute;
   inset: 0;

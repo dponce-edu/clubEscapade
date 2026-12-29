@@ -256,8 +256,149 @@
     });
   }
 
+  // ---- Shockwave (Director) games: games.js `player: "shockwave"`. These run
+  // in DirPlayer (vendor/dirplayer/, downloaded by server/get-dirplayer.sh)
+  // instead of Ruffle. The rest of this page talks to `player` the same way
+  // for both: load(), isPlaying and volume.
+  function isShockwave(g) { return !!g && g.player === "shockwave"; }
+
+  // DirPlayer has no volume setting. So every sound it sends to the speakers
+  // is routed through one gain node per audio context, and the volume slider
+  // turns those up and down. Installed before DirPlayer loads, so it covers
+  // every sound it makes. Only on Shockwave pages: Ruffle has its own volume.
+  var shockwaveGains = [], shockwaveLevel = 1;
+  function routeSoundThroughVolume() {
+    var connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (dest) {
+      var args = Array.prototype.slice.call(arguments);
+      if (typeof AudioDestinationNode !== "undefined" && dest instanceof AudioDestinationNode) {
+        var ctx = dest.context, gain = ctx.__clubVolume;
+        if (!gain) {
+          gain = ctx.__clubVolume = ctx.createGain();
+          gain.gain.value = shockwaveLevel;
+          connect.call(gain, dest);
+          shockwaveGains.push(gain);
+        }
+        if (this !== gain) args[0] = gain;
+      }
+      return connect.apply(this, args);
+    };
+  }
+
+  function loadDirPlayer() {
+    return new Promise(function (done) {
+      var s = document.createElement("script");
+      s.src = "vendor/dirplayer/dirplayer-polyfill.js";
+      s.onload = s.onerror = function () { done(); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function shockwavePlayer() {
+    var p = { isPlaying: false, mounted: false };
+    Object.defineProperty(p, "volume", {
+      get: function () { return shockwaveLevel; },
+      set: function (v) {
+        shockwaveLevel = v;
+        shockwaveGains.forEach(function (g) { g.gain.value = v; });
+      }
+    });
+    // Starts the game. DirPlayer swaps any <embed> of a .dcr file for its own
+    // player (a <div data-dirplayer-mount>) in the same place.
+    p.mount = function (url) {
+      var embed = document.createElement("embed");
+      embed.setAttribute("type", "application/x-director");
+      embed.setAttribute("width", "100%");
+      embed.setAttribute("height", "100%");
+      // data-src, not src: with src the browser first tries to load the file
+      // as a plugin, which the site's security settings block.
+      embed.setAttribute("data-src", url);
+      stage.appendChild(embed);
+      p.mounted = true;
+      p.isPlaying = true;
+      if (window.cloudSaves) cloudSaves.watchLeaving();
+      watchStageSize();
+    };
+
+    // Fitting the game to the window. DirPlayer always draws the game at its
+    // own size (e.g. 550 x 400), centred, however big the space. So once that
+    // size is known, its box is made exactly that size and scaled up (or
+    // down) to fill the window, centred, like Ruffle does.
+    var fit = { w: 0, h: 0, s: 1 };
+    function mountEl() { return stage.querySelector("[data-dirplayer-mount]"); }
+    function applyFit() {
+      var el = mountEl();
+      if (!el || !fit.w) return;
+      var cw = stage.clientWidth, ch = stage.clientHeight; // inside the border
+      fit.s = Math.min(cw / fit.w, ch / fit.h) || 1;
+      el.classList.add("dirplayer-fitted");
+      el.style.width = fit.w + "px";
+      el.style.height = fit.h + "px";
+      el.style.transform = "translate(" + (cw - fit.w * fit.s) / 2 + "px, " +
+                           (ch - fit.h * fit.s) / 2 + "px) scale(" + fit.s + ")";
+    }
+    if (window.ResizeObserver) new ResizeObserver(applyFit).observe(stage);
+    // DirPlayer works out where the mouse is on the game by itself, assuming
+    // its box isn't scaled. So before it sees a mouse or touch event, divide
+    // the event's position within the box by the scale.
+    ["pointerdown", "pointermove", "pointerup", "pointercancel"].forEach(function (type) {
+      stage.addEventListener(type, function (e) {
+        var el = mountEl();
+        if (!el || !fit.w || fit.s === 1) return;
+        var r = el.getBoundingClientRect();
+        var x = r.left + (e.clientX - r.left) / fit.s, y = r.top + (e.clientY - r.top) / fit.s;
+        Object.defineProperty(e, "clientX", { value: x });
+        Object.defineProperty(e, "clientY", { value: y });
+      }, true);
+    });
+
+    // DirPlayer has no "size known" event, but once the game file loads it
+    // sizes a box (#stage_canvas_container) to the game's stage. Fit the game
+    // to that, and shape the window to match unless games.js gave a ratio.
+    // It starts at a placeholder 1 x 1, so tiny sizes are skipped, and it's
+    // watched for good in case a game changes its stage size.
+    function watchStageSize() {
+      function read(box) {
+        var w = parseFloat(box.style.width), h = parseFloat(box.style.height);
+        if (!(w >= 32 && h >= 32) || (w === fit.w && h === fit.h)) return;
+        fit.w = w; fit.h = h;
+        if (!game.ratio) setRatio(w, h);
+        applyFit();
+      }
+      var tries = 0;
+      var timer = setInterval(function () {
+        var box = document.getElementById("stage_canvas_container");
+        if (!box && ++tries < 240) return;
+        clearInterval(timer);
+        if (!box) return;
+        read(box);
+        new MutationObserver(function () { read(box); })
+          .observe(box, { attributes: true, attributeFilter: ["style"] });
+      }, 250);
+    }
+    p.load = function (options) {
+      // Restart: DirPlayer has no way to start a game over from scratch, so
+      // reload the page instead.
+      if (p.mounted) { location.reload(); return; }
+      if (!locked) { p.mount(options.url); return; }
+      // Locked: our own Play button, like Ruffle's. Pressing it starts the
+      // game, and watchForPlay() then unlocks it.
+      show('<button type="button" id="shockwave-play" class="shockwave-play">Play</button>');
+      document.getElementById("shockwave-play").addEventListener("click", function () {
+        hideMessage();
+        p.mount(options.url);
+      });
+    };
+    return p;
+  }
+
   function ensurePlayer() {
     if (player) return player;
+    if (isShockwave(game)) {
+      player = shockwavePlayer();
+      applyMute();
+      return player;
+    }
     player = window.RufflePlayer.newest().createPlayer();
     // Ruffle reads the stage size from the .swf and fires this once it knows it.
     var watching = false;
@@ -274,6 +415,17 @@
   }
 
   function play(source, label) {
+    if (isShockwave(game)) {
+      if (!window.DirPlayer) {
+        show("The Shockwave player could not be loaded. Reload the page to try again.");
+        return;
+      }
+      last = { source: source, label: label };
+      hideMessage();
+      ensurePlayer().load(source);
+      if (locked) watchForPlay();
+      return;
+    }
     if (!window.RufflePlayer) {
       show("Ruffle could not be loaded. Check your internet connection and reload the page.");
       return;
@@ -610,6 +762,9 @@
   function start() {
     if (game) {
       setTitle("???");
+      // Shockwave games don't report their size, so they use `ratio` from
+      // games.js, or 640 x 480 (Director's most common stage size).
+      if (isShockwave(game) && !game.ratio) setRatio(640, 480);
       // Optional override from games.js, used until the game reports its own size.
       if (game.ratio) {
         var parts = String(game.ratio).split("/");
@@ -620,8 +775,8 @@
       var ready = Promise.all([
         window.cloudSaves ? cloudSaves.start() : Promise.resolve(),
         unlockedHere(game.id),
-        sizeBeforeStart(game),
-        loadRuffle(game.ruffle)
+        isShockwave(game) ? Promise.resolve() : sizeBeforeStart(game),
+        isShockwave(game) ? (routeSoundThroughVolume(), loadDirPlayer()) : loadRuffle(game.ruffle)
       ]);
       ready.then(function (results) {
         if (results[1] === "blocked") {

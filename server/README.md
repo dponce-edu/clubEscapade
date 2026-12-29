@@ -188,6 +188,15 @@ without it, those games fail to load on the site. Don't
 rename a game file once students have played it, because their saves are tied
 to the file name. This copies the hidden games too.
 
+**Shockwave games.** Games with `player: "shockwave"` in `games.js` (Director
+`.dcr` files) run in [DirPlayer](https://github.com/igorlira/dirplayer-rs)
+instead of Ruffle. DirPlayer is about 30 MB, so like `games/` it isn't in git:
+run `sh server/get-dirplayer.sh` in the repo folder once on your computer and
+once on the server. It downloads a fixed version, checks it against a known
+checksum, and puts it in `vendor/dirplayer/`. To update DirPlayer, change
+`VERSION` and `SHA256` at the top of that script, run it in both places, and
+try the Shockwave games again.
+
 **Hidden games** live in `games/hidden/`: their `.swf` files and their own
 list, `games/hidden/games.js` (same format as `games.js`; there's a template
 at the top of `games.js`). The server answers "not found" for anything in
@@ -227,6 +236,9 @@ networks (MochiAds, CPMStar, Flipline ads, Spil Games) and trackers
 from this site and the Ruffle CDN, so those requests are blocked and nothing
 leaves the network. If you ever host Ruffle yourself, remove
 `https://unpkg.com` from both copies.
+`blob:` in `connect-src` is for DirPlayer, which starts its engine from a
+`blob:` address the page makes itself; it doesn't let anything reach another
+site.
 
 **Blocked words:** comments containing a word from
 `server/blocked-words.txt` are turned away with a "please keep it clean"
