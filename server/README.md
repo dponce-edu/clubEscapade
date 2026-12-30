@@ -106,7 +106,7 @@ Run these with `sudo -u clubescapade python3 /srv/club-escapade/site/server/app.
 | *(admin page)* **Reset a student's PIN** / **Change my PIN** | The same reset for students (random, or one you type), shown once on screen and never logged. Admins change their own PIN there too, after typing their current one; that logs them out on other computers |
 | `clear-reports ID` | Keeps a reported comment: drops its reports and puts it back up |
 | `reset-unlocks NAME` | Hides all their games behind the "?" again. Add `--game ID` for just one |
-| `clear-saves NAME` | Deletes all of someone's game saves. Add `--game ID` for just one game |
+| `clear-saves NAME` | Deletes all of someone's game saves, Flash and HTML5. Add `--game ID` for just one game |
 
 **Accounts and invites:** every account has three names.
 
@@ -227,6 +227,14 @@ networks (MochiAds, CPMStar, Flipline ads, Spil Games) and trackers
 from this site and the Ruffle CDN, so those requests are blocked and nothing
 leaves the network. If you ever host Ruffle yourself, remove
 `https://unpkg.com` from both copies.
+Frames are allowed only for this site's own pages, inside this site
+(`frame-src 'self'`, `frame-ancestors 'self'`): HTML5 games (`player: "html5"`
+in `games.js`) play in a frame inside `play.html`. Each one's page loads
+`/game-frame.js`, which connects the volume slider and blocks links out.
+Pages under `/games/` (only ever those HTML5 games) may also use `eval`,
+which some game engines need (Stickman Hook's PixiJS); the site's own pages
+may not. In the Caddyfile that's the `@games` / `@site` pair of headers, in
+`app.py` `GAME_CSP`.
 
 **Blocked words:** comments containing a word from
 `server/blocked-words.txt` are turned away with a "please keep it clean"

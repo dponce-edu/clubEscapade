@@ -41,14 +41,23 @@ clubescapade.example.com {
 	}
 
 	header {
-		# Pages, and the Flash games in them, may only load from this site and
-		# the Ruffle CDN. This blocks the old ad networks and trackers built
-		# into many .swf files. Keep in step with CSP in server/app.py.
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://unpkg.com; connect-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 		-Server
 	}
+
+	# Pages, and the Flash games in them, may only load from this site and
+	# the Ruffle CDN. This blocks the old ad networks and trackers built
+	# into many .swf files. Frames: only this site's own pages (HTML5 games
+	# play in a frame inside play.html), and only inside this site.
+	# Keep in step with CSP in server/app.py.
+	# HTML5 games' own pages (under /games/, each in its frame inside play.html)
+	# may also use eval, which some game engines need; the site's own pages may
+	# not. Same as GAME_CSP in server/app.py.
+	@games path /games/*
+	@site not path /games/*
+	header @site Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://unpkg.com; connect-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+	header @games Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline' 'wasm-unsafe-eval' https://unpkg.com; connect-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 }
 
 # A second site on the same Pi, e.g. your personal site:

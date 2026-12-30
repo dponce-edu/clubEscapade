@@ -45,6 +45,16 @@
 //          `python3 server/app.py set-grade NAME N`. The admin page's Game
 //          settings can also change a game's maturity (that wins over this
 //          line) or disable a game for every student.
+//   player optional "html5" for an HTML5 game: `file` is then the game's own
+//          page (games/<id>/index.html, with its files next to it), which
+//          plays in a frame filling the game window. Add
+//          <script src="/game-frame.js"></script> to that page before the
+//          game's own scripts: it connects the volume slider and mute, and
+//          blocks links out of the game. Give these a ratio. Ruffle-only fields
+//          (scaleToFit, ruffle, restartOnLoad, urlRewrite, quality) do nothing
+//          here. frameSize "800 x 600": for a game that breaks when its page
+//          is resized (full screen, or a resized browser window); its page
+//          then stays that size and is scaled to fit instead.
 //
 // Don't rename or move a .swf once people have played it: saves are tied to its path.
 //
@@ -326,6 +336,19 @@ window.GAMES = [
     title: "Fault Line",
     file: "games/fault-line.swf",
     blurb: "Fold the level to close the gaps and reach the exit."
+  },
+  {
+    id: "ffx-runner",
+    title: "FFX Runner",
+    // HTML5 remake from funhtml5games.com, copied with its files. Changed: its
+    // "Add to your site" and "Play more games" buttons do nothing and their
+    // words are painted out of images/ui_pictures.webp, its analytics tag is
+    // gone, and it loads /game-frame.js. Originals in
+    // data/original-game-files/ffx-runner-html5/.
+    file: "games/ffx-runner/index.html",
+    blurb: "Speed through the city in 3D and keep out of trouble.",
+    player: "html5",
+    ratio: "640 / 480"
   },
   {
     id: "final-ninja-zero",
@@ -797,6 +820,28 @@ window.GAMES = [
     title: "Skywire",
     file: "games/skywire.swf",
     blurb: "Get the cable car safely to the end of the line."
+  },
+  {
+    id: "space-cadet-pinball",
+    title: "3D Pinball: Space Cadet",
+    // HTML5 (WebAssembly), copied with its files; details at the top of its
+    // index.html. Keeps no high scores between visits (the build never turns
+    // its storage on), so there's nothing for cloud saves to keep.
+    file: "games/space-cadet-pinball/index.html",
+    blurb: "The classic Windows pinball table. Z and / flip, Space launches.",
+    player: "html5",
+    ratio: "4 / 3",
+    frameSize: "800 x 600" // draws only black after any resize otherwise
+  },
+  {
+    id: "stickman-hook",
+    title: "Stickman Hook",
+    // HTML5, copied with its files; changes listed at the top of its
+    // index.html. Saves progress in the browser, not with the account.
+    file: "games/stickman-hook/index.html",
+    blurb: "Swing from hook to hook and fling yourself to the finish.",
+    player: "html5",
+    ratio: "16 / 9"
   },
   {
     id: "sues-tomato-factory",

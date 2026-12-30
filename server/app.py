@@ -1082,7 +1082,9 @@ PRIVATE_PREFIXES = ("/server", "/data", "/.git", "/.gitignore")
 
 # What pages (and the Flash games inside them) may load. Games can only fetch
 # from this site and the Ruffle CDN, which stops the old ad networks and
-# trackers built into many .swf files. Keep in step with server/Caddyfile.
+# trackers built into many .swf files. Frames: only this site's own pages
+# (HTML5 games play in a frame inside play.html), and only inside this site.
+# Keep in step with server/Caddyfile.
 CSP = "; ".join([
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://unpkg.com",
@@ -1092,12 +1094,20 @@ CSP = "; ".join([
     "media-src 'self' data: blob:",
     "font-src 'self' data:",
     "worker-src 'self' blob:",
-    "frame-src 'none'",
+    "frame-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    "frame-ancestors 'self'",
 ])
+
+# HTML5 games' own pages (anything under /games/; the only web pages there are
+# those games, each in its frame inside play.html) may also use eval: some
+# game engines need it (Stickman Hook's PixiJS builds drawing code with it).
+# Everything else above still applies to them, and the site's own pages keep
+# the stricter CSP. Keep in step with server/Caddyfile.
+GAME_CSP = CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-eval'", 1)
+assert GAME_CSP != CSP
 
 # The only files anyone can load without logging in: the log-in page and what
 # it needs. In production Caddy asks /api/auth-check about every request.
@@ -1199,7 +1209,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # (Caddy does the same in production; see server/Caddyfile.)
         if getattr(self, "revalidate", False):
             self.send_header("Cache-Control", "no-cache")
-            self.send_header("Content-Security-Policy", CSP)
+            in_games = urlsplit(self.path).path.lower().startswith("/games/")
+            self.send_header("Content-Security-Policy", GAME_CSP if in_games else CSP)
         super().end_headers()
 
     def route(self, method, path):
@@ -2375,10 +2386,12 @@ def cmd_clear_saves(args):
     user = find_user(con, args.username)
     sql, params = "DELETE FROM saves WHERE user_id = ?", [user["id"]]
     if args.game:
-        # Ruffle names saves "<site>/<path to .swf>/<name>"; match the .swf part.
-        sql += " AND key LIKE ? ESCAPE '\\'"
-        file = "games/%s.swf/" % args.game
-        params.append("%" + file.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+        # Ruffle names saves "<site>/<path to .swf>/<name>"; HTML5 games' saves
+        # are "<site>/games/<id>/<name>" (game-frame.js). Match either.
+        def like(s):
+            return "%/" + s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        sql += " AND (key LIKE ? ESCAPE '\\' OR key LIKE ? ESCAPE '\\')"
+        params += [like("games/%s.swf/" % args.game), like("games/%s/" % args.game)]
     cur = con.execute(sql, params)
     con.commit()
     print("Deleted %d save%s for %s%s." % (cur.rowcount, "" if cur.rowcount == 1 else "s",
@@ -2520,6 +2533,11 @@ def cmd_rename_game(args):
     moved["saves"] = con.execute(
         "UPDATE OR IGNORE saves SET key = replace(key, ?, ?) WHERE instr(key, ?) > 0",
         ("/%s/" % old_file, "/%s/" % new_file, "/%s/" % old_file)).rowcount
+    # HTML5 games (and anything else in its own folder): "<site>/games/<id>/<name>".
+    old_dir, new_dir = "/games/%s/" % old, "/games/%s/" % new
+    moved["saves"] += con.execute(
+        "UPDATE OR IGNORE saves SET key = replace(key, ?, ?) WHERE instr(key, ?) > 0",
+        (old_dir, new_dir, old_dir)).rowcount
     left = {t: con.execute("SELECT COUNT(*) FROM %s WHERE game = ?" % t, (old,)).fetchone()[0]
             for t in ("comments", "ratings", "unlocks", "play_time", "game_settings")}
     con.commit()
