@@ -820,6 +820,16 @@ window.GAMES = [
     blurb: "Get the cable car safely to the end of the line."
   },
   {
+    id: "stickman-hook",
+    title: "Stickman Hook",
+    // HTML5, copied with its files; changes listed at the top of its
+    // index.html. Saves progress in the browser, not with the account.
+    file: "games/stickman-hook/index.html",
+    blurb: "Swing from hook to hook and fling yourself to the finish.",
+    player: "html5",
+    ratio: "16 / 9"
+  },
+  {
     id: "sues-tomato-factory",
     title: "Sue's Tomato Factory",
     file: "games/sues-tomato-factory.swf",

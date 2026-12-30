@@ -1101,6 +1101,14 @@ CSP = "; ".join([
     "frame-ancestors 'self'",
 ])
 
+# HTML5 games' own pages (anything under /games/; the only web pages there are
+# those games, each in its frame inside play.html) may also use eval: some
+# game engines need it (Stickman Hook's PixiJS builds drawing code with it).
+# Everything else above still applies to them, and the site's own pages keep
+# the stricter CSP. Keep in step with server/Caddyfile.
+GAME_CSP = CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-eval'", 1)
+assert GAME_CSP != CSP
+
 # The only files anyone can load without logging in: the log-in page and what
 # it needs. In production Caddy asks /api/auth-check about every request.
 # privacy.html is for parents too, who have no account. account.js shows the
@@ -1201,7 +1209,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # (Caddy does the same in production; see server/Caddyfile.)
         if getattr(self, "revalidate", False):
             self.send_header("Cache-Control", "no-cache")
-            self.send_header("Content-Security-Policy", CSP)
+            in_games = urlsplit(self.path).path.lower().startswith("/games/")
+            self.send_header("Content-Security-Policy", GAME_CSP if in_games else CSP)
         super().end_headers()
 
     def route(self, method, path):

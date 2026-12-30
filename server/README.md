@@ -231,6 +231,10 @@ Frames are allowed only for this site's own pages, inside this site
 (`frame-src 'self'`, `frame-ancestors 'self'`): HTML5 games (`player: "html5"`
 in `games.js`) play in a frame inside `play.html`. Each one's page loads
 `/game-frame.js`, which connects the volume slider and blocks links out.
+Pages under `/games/` (only ever those HTML5 games) may also use `eval`,
+which some game engines need (Stickman Hook's PixiJS); the site's own pages
+may not. In the Caddyfile that's the `@games` / `@site` pair of headers, in
+`app.py` `GAME_CSP`.
 
 **Blocked words:** comments containing a word from
 `server/blocked-words.txt` are turned away with a "please keep it clean"
