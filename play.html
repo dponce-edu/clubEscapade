@@ -256,8 +256,77 @@
     });
   }
 
+  // ---- HTML5 games: games.js `player: "html5"`, with `file` pointing at the
+  // game's own page (games/<id>/index.html). The page plays in a frame filling
+  // the game window; the game scales itself to fit, so full screen works too.
+  // The rest of this page talks to `player` the same way as to Ruffle:
+  // load(), isPlaying and volume.
+  function isHtml5(g) { return !!g && g.player === "html5"; }
+
+  // The game page loads /game-frame.js first, which reads this for its
+  // starting volume and offers clubSetVolume() for changes.
+  window.clubVolume = 1;
+
+  function html5Player() {
+    var p = { isPlaying: false, frame: null };
+    Object.defineProperty(p, "volume", {
+      get: function () { return window.clubVolume; },
+      set: function (v) {
+        window.clubVolume = v;
+        try { if (p.frame && p.frame.contentWindow.clubSetVolume) p.frame.contentWindow.clubSetVolume(v); }
+        catch (e) {}
+      }
+    });
+    p.mount = function (url) {
+      var frame = p.frame = document.createElement("iframe");
+      frame.className = "html5-game";
+      frame.title = game.title;
+      frame.setAttribute("allow", "autoplay; fullscreen");
+      frame.src = url;
+      frame.addEventListener("load", function () {
+        passActivityUp(frame);
+        frame.focus(); // keys go straight to the game
+      });
+      stage.appendChild(frame);
+      p.isPlaying = true;
+    };
+    // Key presses, clicks and touches inside the frame don't reach this page,
+    // which counts them as activity for play time and the idle log-out
+    // (account.js), and listens for Escape to leave the fill-the-window mode.
+    // So pass each one up as the same kind of event.
+    function passActivityUp(frame) {
+      var w;
+      try { w = frame.contentWindow; w.document; } catch (e) { return; }
+      ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach(function (type) {
+        w.addEventListener(type, function (e) {
+          var copy = type === "keydown" ? new KeyboardEvent("keydown", { key: e.key, code: e.code })
+                                        : new Event(type);
+          document.dispatchEvent(copy);
+        }, { capture: true, passive: true });
+      });
+    }
+    p.load = function (options) {
+      // Restart: load the game's page again.
+      if (p.frame) { p.frame.contentWindow.location.reload(); return; }
+      if (!locked) { p.mount(options.url); return; }
+      // Locked: our own Play button, like Ruffle's. Pressing it starts the
+      // game, and watchForPlay() then unlocks it.
+      show('<button type="button" id="html5-play" class="html5-play">Play</button>');
+      document.getElementById("html5-play").addEventListener("click", function () {
+        hideMessage();
+        p.mount(options.url);
+      });
+    };
+    return p;
+  }
+
   function ensurePlayer() {
     if (player) return player;
+    if (isHtml5(game)) {
+      player = html5Player();
+      applyMute();
+      return player;
+    }
     player = window.RufflePlayer.newest().createPlayer();
     // Ruffle reads the stage size from the .swf and fires this once it knows it.
     var watching = false;
@@ -274,6 +343,13 @@
   }
 
   function play(source, label) {
+    if (isHtml5(game)) {
+      last = { source: source, label: label };
+      hideMessage();
+      ensurePlayer().load(source);
+      if (locked) watchForPlay();
+      return;
+    }
     if (!window.RufflePlayer) {
       show("Ruffle could not be loaded. Check your internet connection and reload the page.");
       return;
@@ -620,8 +696,8 @@
       var ready = Promise.all([
         window.cloudSaves ? cloudSaves.start() : Promise.resolve(),
         unlockedHere(game.id),
-        sizeBeforeStart(game),
-        loadRuffle(game.ruffle)
+        isHtml5(game) ? Promise.resolve() : sizeBeforeStart(game),
+        isHtml5(game) ? Promise.resolve() : loadRuffle(game.ruffle)
       ]);
       ready.then(function (results) {
         if (results[1] === "blocked") {

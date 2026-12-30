@@ -1082,7 +1082,9 @@ PRIVATE_PREFIXES = ("/server", "/data", "/.git", "/.gitignore")
 
 # What pages (and the Flash games inside them) may load. Games can only fetch
 # from this site and the Ruffle CDN, which stops the old ad networks and
-# trackers built into many .swf files. Keep in step with server/Caddyfile.
+# trackers built into many .swf files. Frames: only this site's own pages
+# (HTML5 games play in a frame inside play.html), and only inside this site.
+# Keep in step with server/Caddyfile.
 CSP = "; ".join([
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://unpkg.com",
@@ -1092,11 +1094,11 @@ CSP = "; ".join([
     "media-src 'self' data: blob:",
     "font-src 'self' data:",
     "worker-src 'self' blob:",
-    "frame-src 'none'",
+    "frame-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    "frame-ancestors 'self'",
 ])
 
 # The only files anyone can load without logging in: the log-in page and what

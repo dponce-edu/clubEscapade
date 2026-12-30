@@ -227,6 +227,10 @@ networks (MochiAds, CPMStar, Flipline ads, Spil Games) and trackers
 from this site and the Ruffle CDN, so those requests are blocked and nothing
 leaves the network. If you ever host Ruffle yourself, remove
 `https://unpkg.com` from both copies.
+Frames are allowed only for this site's own pages, inside this site
+(`frame-src 'self'`, `frame-ancestors 'self'`): HTML5 games (`player: "html5"`
+in `games.js`) play in a frame inside `play.html`. Each one's page loads
+`/game-frame.js`, which connects the volume slider and blocks links out.
 
 **Blocked words:** comments containing a word from
 `server/blocked-words.txt` are turned away with a "please keep it clean"

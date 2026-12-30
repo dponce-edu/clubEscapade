@@ -402,6 +402,10 @@ a:focus-visible, button:focus-visible {
   font-family: "Courier New", Courier, monospace;
 }
 #stage ruffle-player { width: 100%; height: 100%; display: block; }
+/* HTML5 games: the game's own page, in a frame filling the game area. */
+#stage .html5-game { width: 100%; height: 100%; display: block; border: 0; }
+/* Play button for a locked HTML5 game (Ruffle draws its own). */
+.html5-play { font-size: 1.5rem; padding: .9rem 2.5rem; }
 #message {
   position: absolute;
   inset: 0;

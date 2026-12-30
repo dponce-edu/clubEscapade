@@ -45,6 +45,14 @@
 //          `python3 server/app.py set-grade NAME N`. The admin page's Game
 //          settings can also change a game's maturity (that wins over this
 //          line) or disable a game for every student.
+//   player optional "html5" for an HTML5 game: `file` is then the game's own
+//          page (games/<id>/index.html, with its files next to it), which
+//          plays in a frame filling the game window. Add
+//          <script src="/game-frame.js"></script> to that page before the
+//          game's own scripts: it connects the volume slider and mute, and
+//          blocks links out of the game. Give these a ratio. Ruffle-only fields
+//          (scaleToFit, ruffle, restartOnLoad, urlRewrite, quality) do nothing
+//          here.
 //
 // Don't rename or move a .swf once people have played it: saves are tied to its path.
 //
@@ -326,6 +334,19 @@ window.GAMES = [
     title: "Fault Line",
     file: "games/fault-line.swf",
     blurb: "Fold the level to close the gaps and reach the exit."
+  },
+  {
+    id: "ffx-runner",
+    title: "FFX Runner",
+    // HTML5 remake from funhtml5games.com, copied with its files. Changed: its
+    // "Add to your site" and "Play more games" buttons do nothing and their
+    // words are painted out of images/ui_pictures.webp, its analytics tag is
+    // gone, and it loads /game-frame.js. Originals in
+    // data/original-game-files/ffx-runner-html5/.
+    file: "games/ffx-runner/index.html",
+    blurb: "Speed through the city in 3D and keep out of trouble.",
+    player: "html5",
+    ratio: "640 / 480"
   },
   {
     id: "final-ninja-zero",
