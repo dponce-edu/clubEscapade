@@ -52,7 +52,9 @@
 //          game's own scripts: it connects the volume slider and mute, and
 //          blocks links out of the game. Give these a ratio. Ruffle-only fields
 //          (scaleToFit, ruffle, restartOnLoad, urlRewrite, quality) do nothing
-//          here.
+//          here. frameSize "800 x 600": for a game that breaks when its page
+//          is resized (full screen, or a resized browser window); its page
+//          then stays that size and is scaled to fit instead.
 //
 // Don't rename or move a .swf once people have played it: saves are tied to its path.
 //
@@ -828,7 +830,8 @@ window.GAMES = [
     file: "games/space-cadet-pinball/index.html",
     blurb: "The classic Windows pinball table. Z and / flip, Space launches.",
     player: "html5",
-    ratio: "4 / 3"
+    ratio: "4 / 3",
+    frameSize: "800 x 600" // draws only black after any resize otherwise
   },
   {
     id: "stickman-hook",

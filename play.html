@@ -287,12 +287,35 @@
         passActivityUp(frame);
         frame.focus(); // keys go straight to the game
       });
+      if (game.frameSize) fixFrameSize(frame);
       stage.appendChild(frame);
       p.isPlaying = true;
       // The game's saves sit in this site's localStorage (game-frame.js names
       // them like Flash saves), so saves.js uploads them; also on leaving.
       if (window.cloudSaves) cloudSaves.watchLeaving();
     };
+    // games.js `frameSize: "800 x 600"`: for a game that breaks when its page
+    // changes size (Space Cadet Pinball draws only black after any resize,
+    // full screen included). Its page stays exactly that size, and the whole
+    // frame is scaled to fill the game window, centred. The browser maps
+    // clicks through the scaling, so the game sees normal positions.
+    function fixFrameSize(frame) {
+      var size = String(game.frameSize).split(/\s*x\s*/i).map(Number);
+      var w = size[0], h = size[1];
+      if (!(w > 0 && h > 0)) return;
+      frame.classList.add("fixed-size");
+      frame.style.width = w + "px";
+      frame.style.height = h + "px";
+      function fit() {
+        var cw = stage.clientWidth, ch = stage.clientHeight; // inside the border
+        var s = Math.min(cw / w, ch / h) || 1;
+        frame.style.transform = "translate(" + (cw - w * s) / 2 + "px, " +
+                                (ch - h * s) / 2 + "px) scale(" + s + ")";
+      }
+      fit();
+      if (window.ResizeObserver) new ResizeObserver(fit).observe(stage);
+      else window.addEventListener("resize", fit);
+    }
     // Key presses, clicks and touches inside the frame don't reach this page,
     // which counts them as activity for play time and the idle log-out
     // (account.js), and listens for Escape to leave the fill-the-window mode.
