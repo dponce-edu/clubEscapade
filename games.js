@@ -904,6 +904,16 @@ window.GAMES = [
     blurb: "One level. Every time you beat it, the rules change."
   },
   {
+    id: "this-is-the-only-level-too",
+    title: "This Is the Only Level Too",
+    file: "games/this-is-the-only-level-too.swf",
+    blurb: "The sequel: the same one level, with a whole new set of twists.",
+    urlRewrite: [
+      ["^https?://[a-z]+\\.swfstats\\.com/.*$", "/game-stubs/empty.txt"],
+      ["^https?://agi\\.armorgames\\.com/.*$", "/game-stubs/empty.swf"]
+    ]
+  },
+  {
     id: "thin-ice",
     title: "Thin Ice",
     file: "games/thin-ice.swf",
