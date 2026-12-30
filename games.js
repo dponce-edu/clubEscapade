@@ -406,6 +406,16 @@ window.GAMES = [
     blurb: "Throw a paper plane as far as it will go."
   },
   {
+    id: "geometry-dash-lite",
+    title: "Geometry Dash Lite",
+    // HTML5 (Unity), copied with its files; its index.html is our own.
+    // Saves progress in the browser, not with the account.
+    file: "games/geometry-dash-lite/index.html",
+    blurb: "Jump and fly through rhythm-based obstacle courses. Space or click to jump.",
+    player: "html5",
+    ratio: "16 / 9"
+  },
+  {
     id: "gold-miner",
     title: "Gold Miner",
     file: "games/gold-miner.swf",

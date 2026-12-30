@@ -1102,11 +1102,13 @@ CSP = "; ".join([
 ])
 
 # HTML5 games' own pages (anything under /games/; the only web pages there are
-# those games, each in its frame inside play.html) may also use eval: some
-# game engines need it (Stickman Hook's PixiJS builds drawing code with it).
-# Everything else above still applies to them, and the site's own pages keep
-# the stricter CSP. Keep in step with server/Caddyfile.
-GAME_CSP = CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-eval'", 1)
+# those games, each in its frame inside play.html) may also use eval and run
+# scripts they build themselves (blob:): some game engines need them
+# (Stickman Hook's PixiJS builds drawing code with eval; Unity games such as
+# Geometry Dash Lite start their engine from a blob: script). Everything else
+# above still applies to them, and the site's own pages keep the stricter
+# CSP. Keep in step with server/Caddyfile.
+GAME_CSP = CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-eval' blob:", 1)
 assert GAME_CSP != CSP
 
 # The only files anyone can load without logging in: the log-in page and what
