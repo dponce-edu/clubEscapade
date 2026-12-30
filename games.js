@@ -820,6 +820,17 @@ window.GAMES = [
     blurb: "Get the cable car safely to the end of the line."
   },
   {
+    id: "space-cadet-pinball",
+    title: "3D Pinball: Space Cadet",
+    // HTML5 (WebAssembly), copied with its files; details at the top of its
+    // index.html. Keeps no high scores between visits (the build never turns
+    // its storage on), so there's nothing for cloud saves to keep.
+    file: "games/space-cadet-pinball/index.html",
+    blurb: "The classic Windows pinball table. Z and / flip, Space launches.",
+    player: "html5",
+    ratio: "4 / 3"
+  },
+  {
     id: "stickman-hook",
     title: "Stickman Hook",
     // HTML5, copied with its files; changes listed at the top of its
