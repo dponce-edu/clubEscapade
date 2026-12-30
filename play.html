@@ -289,6 +289,9 @@
       });
       stage.appendChild(frame);
       p.isPlaying = true;
+      // The game's saves sit in this site's localStorage (game-frame.js names
+      // them like Flash saves), so saves.js uploads them; also on leaving.
+      if (window.cloudSaves) cloudSaves.watchLeaving();
     };
     // Key presses, clicks and touches inside the frame don't reach this page,
     // which counts them as activity for play time and the idle log-out

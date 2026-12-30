@@ -2386,10 +2386,12 @@ def cmd_clear_saves(args):
     user = find_user(con, args.username)
     sql, params = "DELETE FROM saves WHERE user_id = ?", [user["id"]]
     if args.game:
-        # Ruffle names saves "<site>/<path to .swf>/<name>"; match the .swf part.
-        sql += " AND key LIKE ? ESCAPE '\\'"
-        file = "games/%s.swf/" % args.game
-        params.append("%" + file.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+        # Ruffle names saves "<site>/<path to .swf>/<name>"; HTML5 games' saves
+        # are "<site>/games/<id>/<name>" (game-frame.js). Match either.
+        def like(s):
+            return "%/" + s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        sql += " AND (key LIKE ? ESCAPE '\\' OR key LIKE ? ESCAPE '\\')"
+        params += [like("games/%s.swf/" % args.game), like("games/%s/" % args.game)]
     cur = con.execute(sql, params)
     con.commit()
     print("Deleted %d save%s for %s%s." % (cur.rowcount, "" if cur.rowcount == 1 else "s",
@@ -2531,6 +2533,11 @@ def cmd_rename_game(args):
     moved["saves"] = con.execute(
         "UPDATE OR IGNORE saves SET key = replace(key, ?, ?) WHERE instr(key, ?) > 0",
         ("/%s/" % old_file, "/%s/" % new_file, "/%s/" % old_file)).rowcount
+    # HTML5 games (and anything else in its own folder): "<site>/games/<id>/<name>".
+    old_dir, new_dir = "/games/%s/" % old, "/games/%s/" % new
+    moved["saves"] += con.execute(
+        "UPDATE OR IGNORE saves SET key = replace(key, ?, ?) WHERE instr(key, ?) > 0",
+        (old_dir, new_dir, old_dir)).rowcount
     left = {t: con.execute("SELECT COUNT(*) FROM %s WHERE game = ?" % t, (old,)).fetchone()[0]
             for t in ("comments", "ratings", "unlocks", "play_time", "game_settings")}
     con.commit()

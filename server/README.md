@@ -106,7 +106,7 @@ Run these with `sudo -u clubescapade python3 /srv/club-escapade/site/server/app.
 | *(admin page)* **Reset a student's PIN** / **Change my PIN** | The same reset for students (random, or one you type), shown once on screen and never logged. Admins change their own PIN there too, after typing their current one; that logs them out on other computers |
 | `clear-reports ID` | Keeps a reported comment: drops its reports and puts it back up |
 | `reset-unlocks NAME` | Hides all their games behind the "?" again. Add `--game ID` for just one |
-| `clear-saves NAME` | Deletes all of someone's game saves. Add `--game ID` for just one game |
+| `clear-saves NAME` | Deletes all of someone's game saves, Flash and HTML5. Add `--game ID` for just one game |
 
 **Accounts and invites:** every account has three names.
 
