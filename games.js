@@ -163,6 +163,18 @@ window.GAMES = [
     blurb: "Pop matching bubbles before they reach the bottom."
   },
   {
+    id: "burrito-bison",
+    title: "Burrito Bison",
+    file: "games/burrito-bison.swf",
+    blurb: "Launch a luchador wrestler and bounce off gummy bears as far as you can."
+  },
+  {
+    id: "burrito-bison-revenge",
+    title: "Burrito Bison Revenge",
+    file: "games/burrito-bison-revenge.swf",
+    blurb: "The sequel: smash through Candy Land, bouncing off gummies to go even farther."
+  },
+  {
     id: "cactus-mccoy-2",
     title: "Cactus McCoy 2: The Ruins of Calavera",
     file: "games/cactus-mccoy-2.swf",
