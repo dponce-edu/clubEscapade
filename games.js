@@ -286,6 +286,13 @@ window.GAMES = [
     scaleToFit: true
   },
   {
+    id: "dino-shift",
+    title: "Dino Shift",
+    file: "games/dino-shift.swf",
+    blurb: "Help a little dinosaur escape by shifting the world on its side.",
+    scaleToFit: true // draws at a fixed size in the corner otherwise
+  },
+  {
     id: "dragon-maker",
     title: "Dragon Maker",
     file: "games/dragon-maker.swf",
@@ -418,6 +425,12 @@ window.GAMES = [
     blurb: "A hamster game. Give it a try!"
   },
   {
+    id: "harry-the-hamster",
+    title: "Harry the Hamster",
+    file: "games/harry-the-hamster.swf",
+    blurb: "Guide Harry through each level, collecting food along the way."
+  },
+  {
     id: "home-run-derby",
     title: "Home Run Derby",
     file: "games/home-run-derby.swf",
@@ -538,6 +551,13 @@ window.GAMES = [
     title: "Night Fury Maker",
     file: "games/night-fury-maker.swf",
     blurb: "Design your own Night Fury dragon."
+  },
+  {
+    id: "nimball-rewind",
+    title: "Nimball Rewind",
+    file: "games/nimball-rewind.swf",
+    blurb: "Roll the ball to the goal, then rewind time to undo your mistakes.",
+    scaleToFit: true // draws at a fixed size in the corner otherwise
   },
   {
     id: "off-the-rails",
