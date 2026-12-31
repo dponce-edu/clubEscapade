@@ -1,7 +1,8 @@
 // Flash and HTML5 game saves, kept with each person's account on the server.
 //
 // HTML5 games' saves are stored the same way: game-frame.js puts whatever an
-// HTML5 game keeps in localStorage under "<site>/games/<id>/<name>".
+// HTML5 game keeps in localStorage under "<site>/games/<id>/<name>", and
+// copies Unity/Godot games' IndexedDB files there too ("<id>/__files").
 //
 // Ruffle keeps a game's saves in this browser's localStorage, one entry per
 // save, named "<site>/<path>/<save name>" (e.g. "example.com/games/run.swf/save")
