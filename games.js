@@ -79,6 +79,16 @@
 
 window.GAMES = [
   {
+    id: "20-small-mazes",
+    title: "20 Small Mazes",
+    // HTML5 (Godot), copied with its files (about 53 MB); its index.html is
+    // our own. Saves progress in the browser, not with the account.
+    file: "games/20-small-mazes/index.html",
+    blurb: "Twenty tiny mazes, each with its own twist.",
+    player: "html5",
+    ratio: "16 / 9"
+  },
+  {
     id: "amberial",
     title: "Amberial",
     file: "games/amberial.swf",
