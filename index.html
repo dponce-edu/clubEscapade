@@ -53,6 +53,22 @@
     return ph;
   }
 
+  // Its thumbnail (games.js `thumb`), if it has one. Falls back to the name
+  // if the image is missing or broken.
+  function picture(game) {
+    if (!game.thumb) return placeholder(game);
+    var img = document.createElement("img");
+    img.className = "thumb-img";
+    img.alt = game.title;
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.addEventListener("error", function () {
+      img.replaceWith(placeholder(game));
+    });
+    img.src = game.thumb;
+    return img;
+  }
+
   // Hidden games (their file is in games/hidden/) get a gold border.
   function isHidden(game) { return /^games\/hidden\//.test(game.file || ""); }
 
@@ -91,7 +107,7 @@
 
     var thumb = document.createElement("div");
     thumb.className = "thumb";
-    thumb.appendChild(placeholder(game));
+    thumb.appendChild(picture(game));
 
     var info = document.createElement("div");
     info.className = "info";

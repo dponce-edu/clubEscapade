@@ -192,6 +192,16 @@ a:focus-visible, button:focus-visible {
   align-items: center;
   justify-content: center;
 }
+/* A game's thumbnail (games.js `thumb`): fills the picture area, cropped to
+   fit, inside the card's green outline. */
+.thumb .thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  padding: 2px;
+  box-sizing: border-box;
+}
 .card .info { padding: .2rem .35rem .35rem; }
 .card .info:empty { display: none; } /* no title, blurb or rating to show */
 .card h2 { font-size: 1.05rem; margin: 0; }

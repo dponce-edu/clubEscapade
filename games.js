@@ -9,6 +9,13 @@
 //   title  name shown on the card and the player page
 //   file   path to the .swf
 //   blurb  optional one-line description on the card
+//   thumb  optional picture for the game's card on the homepage, e.g.
+//          thumb: "thumbs/red-ball.png". Put the image in thumbs/ (kept in
+//          git, so `git pull` brings it to the server). Cards are square, so
+//          a square image (about 300 x 300 px) shows whole; other shapes are
+//          cropped at the edges to fill the card. PNG, JPG, WebP and GIF all
+//          work. Without one, the card shows the game's name.
+//          Locked games show "?" until unlocked either way.
 //   ratio  optional player shape as "width / height". Usually not needed: the
 //          player sizes itself to the game once it loads.
 //   quality optional drawing quality: "low", "medium" or "high" (the default).
