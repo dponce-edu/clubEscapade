@@ -451,6 +451,12 @@ window.GAMES = [
     blurb: "Guide Harry through each level, collecting food along the way."
   },
   {
+    id: "harry-the-hamster-2",
+    title: "Harry the Hamster 2",
+    file: "games/harry-the-hamster-2.swf",
+    blurb: "Harry's back: more levels, more food to collect."
+  },
+  {
     id: "home-run-derby",
     title: "Home Run Derby",
     file: "games/home-run-derby.swf",
@@ -461,6 +467,13 @@ window.GAMES = [
     title: "Hot Air 2",
     file: "games/hot-air-2/hot-air-2.swf",
     blurb: "Float your balloon past spikes and danger."
+  },
+  {
+    id: "hot-dog-bush",
+    title: "Hot Dog Bush",
+    file: "games/hot-dog-bush.swf",
+    blurb: "Run a hot dog stand and keep the hungry customers happy.",
+    scaleToFit: true // draws small in the middle otherwise
   },
   {
     id: "hydro-hopper",
@@ -546,6 +559,12 @@ window.GAMES = [
     title: "Make a Pusheen",
     file: "games/make-a-pusheen.swf",
     blurb: "Dress up your very own Pusheen cat."
+  },
+  {
+    id: "mini-putt-3",
+    title: "Mini Putt 3",
+    file: "games/mini-putt-3.swf",
+    blurb: "Eighteen holes of mini golf with ramps, bumpers and tricky greens."
   },
   {
     id: "musical-maze",
