@@ -2,8 +2,9 @@
 
 Log-ins, comments and 1–5 star ratings for each game. The whole site needs a
 log-in: anyone not logged in only sees `login.html`. One Python file
-(`app.py`) using only the standard library, plus a SQLite database. Built
-to run on a Raspberry Pi 2 Model B (32-bit), but it works on any Linux box.
+(`app.py`) using only the standard library, plus a SQLite database. It runs
+on any Linux server: a small cloud VPS (what the live site uses) or a
+Raspberry Pi at home (it was first built for a Pi 2 Model B).
 
 - **Caddy** serves the site's files, handles HTTPS, and passes `/api/*` to the server.
   Before serving any file it asks the server whether the visitor is logged in
@@ -25,10 +26,11 @@ open <http://localhost:8080>. `--dev` also serves the site's files (behind the
 same log-in check) and lets log-in cookies work over plain `http`. The test database goes in `data/club.db`,
 which git ignores.
 
-## Set up the Pi
+## Set up the server
 
-1. Flash **Raspberry Pi OS Lite (32-bit)** with Raspberry Pi Imager. Turn on
-   SSH in its settings, plug the Pi into your router with Ethernet, and SSH in.
+1. Get a Linux server you can SSH into: a small VPS running Debian or Ubuntu
+   (1 CPU and 1 GB of memory is plenty), or a Raspberry Pi at home (see
+   **On a Raspberry Pi** below for the differences).
 
 2. Install Python, Caddy and git:
    ```sh
@@ -51,11 +53,10 @@ which git ignores.
    sudo systemctl enable --now club-escapade
    ```
 
-5. Point your domain at your home and open the ports:
-   - At your domain registrar, add an **A record** pointing to your home's
-     public IP. If your IP changes, use a dynamic DNS service.
-   - On your router, **forward ports 80 and 443** to the Pi. Give the Pi a
-     fixed local IP first.
+5. Point your domain at the server: at your domain registrar, add an
+   **A record** pointing to the server's public IP address. Make sure ports
+   80 and 443 are open (a VPS firewall such as `ufw`, or the provider's
+   firewall settings, may block them at first).
 
 6. Set up Caddy:
    ```sh
@@ -74,11 +75,20 @@ which git ignores.
    There's no sign-up on the site. Students join with an invite code you make
    (see **Accounts and invites** below).
 
-### Keep the database on a USB drive (recommended)
+### On a Raspberry Pi
 
-SD cards wear out under constant writes. Format a USB stick or SSD, mount it
-at `/var/lib/club-escapade` via `/etc/fstab` **before step 4**, then run
-`sudo chown clubescapade: /var/lib/club-escapade`.
+- Flash **Raspberry Pi OS Lite** with Raspberry Pi Imager, turn on SSH in its
+  settings, plug the Pi into your router with Ethernet, and SSH in. Then
+  follow the steps above.
+- For step 5, point the A record at your home's public IP (use a dynamic DNS
+  service if it changes), give the Pi a fixed local IP, and on your router
+  **forward ports 80 and 443** to it.
+- Keep the database on a USB drive: SD cards wear out under constant writes.
+  Format a USB stick or SSD, mount it at `/var/lib/club-escapade` via
+  `/etc/fstab` **before step 4**, then run
+  `sudo chown clubescapade: /var/lib/club-escapade`.
+- Times on the admin page use the Pi's time zone: set it with
+  `sudo raspi-config` → Localisation.
 
 ## Day to day
 
@@ -129,7 +139,7 @@ problems (a taken username, a bad grade, a name twice in the file); then
 `invite-codes-DATE.txt` with one `Proper name: CODE` line per student.
 Old .xls files need re-saving as .xlsx first; only the first sheet is read.
 
-To add one student, use `invite USERNAME "Proper Name"` on the Pi. Either gives you a code like
+To add one student, use `invite USERNAME "Proper Name"` on the server. Either gives you a code like
 `K7MP`. The student opens the Join page (linked from the log-in page,
 or `join.html?code=K7MP`), enters the code, picks a screen name, and
 picks a 6-digit PIN twice. Then they're logged in, and the code stops working.
@@ -154,15 +164,16 @@ marked with when and how it was deleted. Students never see them again. You can 
 nobody has used yet ("New code" replaces a lost one, and "Delete" removes the
 account). There's a form to time out any student for 15 minutes, 1 hour,
 1 day or 1 week, and a list of current timeouts with "End now". A timed-out student is logged out at
-once. If they try to log in, they see when the timeout ends, in the Pi's time
-zone (set it with `sudo raspi-config` → Localisation if the times look off).
+once. If they try to log in, they see when the timeout ends, in the server's
+time zone (set it with `sudo timedatectl set-timezone America/Los_Angeles`, or
+your own zone, if the times look off).
 Their comments stay up. Admins can't be timed out.
 
 **Reports:** logged-in users can report anyone else's comment, once each. A
 reported comment is hidden from students at once (its author still sees it,
 marked "Hidden until a teacher reviews it") until you review it. Admins see it
 on the site with a red "⚑ N reports", it's listed under Reported comments,
-and `list-comments --reported` lists it on the Pi. Then delete the comment,
+and `list-comments --reported` lists it on the server. Then delete the comment,
 ban its author, or dismiss the reports (`clear-reports`) if it's fine, which
 puts it back up. A comment you've put back up isn't hidden again by later
 reports; they still show up under Reported comments.
@@ -170,18 +181,30 @@ reports; they still show up under Reported comments.
 Open game pages check for changes every 10 seconds, so a deleted or hidden
 comment disappears from every student's screen without a reload.
 
-**Update the site** after pushing changes to GitHub:
+**Update the site** after pushing changes to GitHub. On the server:
 ```sh
 cd /srv/club-escapade/site && sudo git pull && sudo systemctl restart club-escapade
 ```
+That covers `games.js`, the pages, `thumbs/` and `server/app.py`. If
+`server/Caddyfile` changed too (its security headers do now and then, e.g.
+when a new kind of game needs something allowed), copy it over again, put
+your domain back in, check it and reload Caddy:
+```sh
+sudo cp /srv/club-escapade/site/server/Caddyfile /etc/caddy/Caddyfile
+sudo nano /etc/caddy/Caddyfile        # replace clubescapade.example.com
+sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+```
+`git log -1 --format=%cd -- server/Caddyfile` shows when it last changed.
 
 **Copy the games.** The `games/` folder isn't in git, so send it from your
-computer whenever you add or change games. Run this in the repo folder on your
-computer (replace `pi@your-pi` with your Pi's SSH login):
+computer whenever you add or change games, including changes inside an HTML5
+game's folder. Run this in the repo folder on your computer, with your
+server's SSH login in place of `USER@SERVER`:
 ```sh
-rsync -av --delete --chmod=D755,F644 --rsync-path="sudo rsync" games/ pi@your-pi:/srv/club-escapade/site/games/
+rsync -av --delete --chmod=D755,F644 --no-owner --no-group games/ USER@SERVER:/srv/club-escapade/site/games/
 ```
-`--delete` removes games from the Pi that you've deleted locally.
+If you log in as a user other than `root`, add `--rsync-path="sudo rsync"`.
+`--delete` removes games from the server that you've deleted locally.
 `--chmod=D755,F644` makes every copied file readable by the web server, even
 if it was saved on your computer as readable only by you (some downloads are);
 without it, those games fail to load on the site. Don't
@@ -205,11 +228,17 @@ Keep the backups on a different drive than the database.
 **Logs:** `journalctl -u club-escapade -f`
 
 **Unlocking games:** each student starts with every game hidden behind a "?"
-on the homepage, with no title or picture. Opening one shows "???" and
-Ruffle's big Play button. Pressing it unlocks that game for them: the title
-appears, and back on the homepage the card flips over to show the game. The
-homepage counts "N of 43 games unlocked". Admins see every game. Without the
-server (GitHub Pages), nothing is locked.
+on the homepage, with no title or picture. Opening one shows "???" and a big
+Play button (Ruffle's for Flash games, the site's own for HTML5 games).
+Pressing it unlocks that game for them: the title appears, and back on the
+homepage the card flips over to show the game. The homepage counts "N of M
+games unlocked". Admins see every game. Without the server (GitHub Pages),
+nothing is locked.
+
+**Thumbnails:** a game's card shows its name unless its entry in `games.js`
+names a picture (`thumb: "thumbs/<id>.png"`; see the notes at the top of
+`games.js`). The pictures live in `thumbs/`, which is in git, so
+**Update the site** brings them over; no rsync needed.
 
 **Game saves** follow each student's account (`saves.js`). Opening a game
 downloads their saves first. Playing uploads changes every 15 seconds and on
@@ -242,7 +271,7 @@ PixiJS, Unity); the site's own pages may not. In the Caddyfile that's the `@game
 
 **Blocked words:** comments containing a word from
 `server/blocked-words.txt` are turned away with a "please keep it clean"
-message. Edit the list in the repo, push, and `git pull` on the Pi. The
+message. Edit the list in the repo, push, and `git pull` on the server. The
 server picks up the change without a restart. The notes at the top of the
 file explain the `word`, `word*`, `*word*` and `=word` forms. The filter only
 checks new comments and the screen names students pick. `add-user` also warns

@@ -546,7 +546,7 @@ FOREVER = 253402300799  # timeout_until for "indefinitely": the last second of 9
 
 
 def until_text(ts):
-    """'3:45 PM' today, otherwise 'Fri Nov 28, 3:45 PM' (the Pi's time zone).
+    """'3:45 PM' today, otherwise 'Fri Nov 28, 3:45 PM' (the server's time zone).
     An indefinite timeout reads 'further notice'."""
     if ts >= FOREVER:
         return "further notice"

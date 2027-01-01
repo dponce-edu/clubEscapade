@@ -1,4 +1,4 @@
-# Caddy config for Club Escapade on the Pi.
+# Caddy config for Club Escapade on the server.
 # Copy to /etc/caddy/Caddyfile, replace the domain, then: sudo systemctl reload caddy
 # Caddy gets and renews the HTTPS certificate on its own.
 
@@ -60,7 +60,7 @@ clubescapade.example.com {
 	header @games Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' blob: 'unsafe-inline' 'wasm-unsafe-eval' https://unpkg.com; connect-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 }
 
-# A second site on the same Pi, e.g. your personal site:
+# A second site on the same server, e.g. your personal site:
 #
 # yourname.example.com {
 # 	root * /srv/personal-site
