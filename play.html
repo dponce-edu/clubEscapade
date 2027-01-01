@@ -359,6 +359,9 @@
     player.addEventListener("loadedmetadata", function () {
       var m = player.metadata;
       if (m) setRatio(m.width, m.height);
+      // Ruffle ignores a volume set before the game has loaded (below), so
+      // set it again now that it has.
+      applyMute();
       // Ruffle's own "write saves on leaving" listener exists by now, so ours
       // runs after it and uploads what it wrote.
       if (!watching && window.cloudSaves) { watching = true; cloudSaves.watchLeaving(); }
@@ -635,7 +638,16 @@
     volumeEl.value = volume;
     volumeEl.setAttribute("aria-valuetext", muted ? "Muted" : volume + "%");
     volumeEl.title = "Volume: " + (muted ? "muted" : volume + "%");
-    if (player && "volume" in player) player.volume = muted ? 0 : volume / 100;
+    if (player && "volume" in player) player.volume = muted ? 0 : loudness(volume);
+  }
+  // Slider position (0-100) -> the level given to the game (0-1). Squared,
+  // because ears hear loudness roughly logarithmically: with a straight line,
+  // half-way only sounds a little quieter and it all drops off at the very
+  // bottom. Squared, 50% is a quarter of the level, which sounds about half as
+  // loud, so each step of the slider changes things about as much as the last.
+  function loudness(v) {
+    var x = v / 100;
+    return x * x;
   }
   function saveSound() {
     try {
